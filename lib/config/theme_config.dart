@@ -99,7 +99,7 @@ class AppTheme {
         color: _lightColorScheme.onSurface,
       ),
     ),
-    cardTheme: CardTheme(
+    cardTheme: CardThemeData(
       color: _lightColorScheme.surface, // White card background
       elevation: 0, // Flat cards, use borders instead - Changed from 1
       shape: RoundedRectangleBorder(
@@ -258,7 +258,7 @@ class AppTheme {
         side: BorderSide(color: _lightColorScheme.outline, width: 0.5),
       ),
     ),
-    dialogTheme: DialogTheme(
+    dialogTheme: DialogThemeData(
       backgroundColor: _lightColorScheme.surface,
       elevation: 8,
       shadowColor: _lightColorScheme.shadow,
@@ -347,7 +347,7 @@ class AppTheme {
         color: _darkColorScheme.onSurface,
       ),
     ),
-    cardTheme: CardTheme(
+    cardTheme: CardThemeData(
       color: _darkColorScheme.surface, // Dark gray card background
       elevation: 0, // No elevation, use borders
       shape: RoundedRectangleBorder(
@@ -498,7 +498,7 @@ class AppTheme {
         side: BorderSide(color: _darkColorScheme.outline, width: 0.5),
       ),
     ),
-    dialogTheme: DialogTheme(
+    dialogTheme: DialogThemeData(
       backgroundColor: _darkColorScheme.surface, // Dark gray background
       elevation: 16,
       shadowColor: Colors.black.withAlpha(192),

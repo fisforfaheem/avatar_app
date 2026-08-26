@@ -15,4 +15,5 @@ fi
 
 flutter config --no-analytics --enable-web
 flutter pub get
-flutter build web --release
+# Bundle CanvasKit locally so CSP (script-src 'self') does not block gstatic CDN.
+flutter build web --release --no-web-resources-cdn

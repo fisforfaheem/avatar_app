@@ -1,14 +1,10 @@
-import 'dart:async';
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
-
-import '../config/theme_config.dart';
+import 'dart:async';
+import 'dart:math';
 import '../models/avatar.dart';
+import 'package:provider/provider.dart';
 import '../providers/avatar_provider.dart';
-import 'clip_pad.dart';
 
 /// A grid of voice items that can be reordered by dragging
 class ReorderableVoiceGrid extends StatefulWidget {
@@ -255,10 +251,14 @@ class _ReorderableVoiceGridState extends State<ReorderableVoiceGrid>
                   decoration: BoxDecoration(
                     color: color,
                     shape: BoxShape.circle,
-                    border: Border.all(
-                      color: Theme.of(context).colorScheme.outline,
-                      width: 1,
-                    ),
+                    border: Border.all(color: Colors.white, width: 2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: color.withOpacity(0.3),
+                        blurRadius: 4,
+                        spreadRadius: 1,
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -298,54 +298,106 @@ class _ReorderableVoiceGridState extends State<ReorderableVoiceGrid>
     final isMobile = screenWidth < 600;
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
 
+    // Calculate the number of items per row based on screen width
+    final int itemsPerRow =
+        screenWidth > 1200
+            ? 6
+            : screenWidth > 900
+            ? 5
+            : screenWidth > 600
+            ? 4
+            : 3;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Instructional message for using the audio player
         Padding(
-          padding: const EdgeInsets.only(left: 4.0, bottom: 8.0),
-          child: Text(
-            'Tap a clip to play. Long press or right-click to change color. Drag to reorder.',
-            style: Theme.of(context).textTheme.bodySmall,
+          padding: const EdgeInsets.only(left: 8.0, bottom: 8.0),
+          child: Row(
+            children: [
+              Icon(
+                Icons.info_outline,
+                size: 16,
+                color: Theme.of(context).colorScheme.primary.withOpacity(0.7),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Tap a voice to play. Long press or right-click to change color. Drag the handle to reorder.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontStyle: FontStyle.italic,
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withOpacity(0.7),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        ReorderableListView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          buildDefaultDragHandles: true,
-          proxyDecorator: (child, index, animation) {
-            return Material(
-              color: Colors.transparent,
-              elevation: 0,
-              child: child,
-            );
-          },
-          onReorder: (oldIndex, newIndex) {
-            if (newIndex > oldIndex) {
-              newIndex -= 1;
-            }
-            Provider.of<AvatarProvider>(
-              context,
-              listen: false,
-            ).reorderVoices(widget.avatarId, oldIndex, newIndex);
-            HapticFeedback.lightImpact();
-          },
-          itemCount: widget.voices.length,
-          itemBuilder: (context, index) {
-            final voice = widget.voices[index];
-            return _buildVoiceItem(
-              context,
-              voice,
-              widget.avatarColor,
-              isDarkMode,
-              isMobile,
-            );
-          },
+
+        SizedBox(
+          width: double.infinity,
+          child: ReorderableWrap(
+            spacing: 8.0,
+            runSpacing: 8.0,
+            padding: EdgeInsets.symmetric(
+              horizontal: isMobile ? 4.0 : 8.0,
+              vertical: 8.0,
+            ),
+            onReorder: (oldIndex, newIndex) {
+              // Play animation with spring curve for more natural feel
+              _animationController.forward().then((_) {
+                _animationController.reverse();
+              });
+
+              // Update the provider
+              Provider.of<AvatarProvider>(
+                context,
+                listen: false,
+              ).reorderVoices(widget.avatarId, oldIndex, newIndex);
+            },
+            onReorderStarted: (index) {
+              setState(() {
+                _isDragging = true;
+              });
+
+              // Provide haptic feedback when drag starts
+              HapticFeedback.mediumImpact();
+            },
+            onNoReorder: (index) {
+              // This is called when a drag is canceled
+              setState(() {
+                _isDragging = false;
+              });
+            },
+            onReorderEnd: (index) {
+              setState(() {
+                _isDragging = false;
+              });
+
+              // Provide haptic feedback when drag ends
+              HapticFeedback.lightImpact();
+            },
+            children: List.generate(widget.voices.length, (index) {
+              final voice = widget.voices[index];
+              return _buildVoiceItem(
+                context,
+                voice,
+                widget.avatarColor,
+                isDarkMode,
+                isMobile,
+              );
+            }),
+          ),
         ),
       ],
     );
   }
 
-  // Build a single voice item as a quiet-desk ClipPad.
+  // Build a single voice item
   Widget _buildVoiceItem(
     BuildContext context,
     Voice voice,
@@ -353,38 +405,376 @@ class _ReorderableVoiceGridState extends State<ReorderableVoiceGrid>
     bool isDarkMode,
     bool isMobile,
   ) {
+    // Check if this voice is currently playing
     final bool isPlaying = widget.currentlyPlayingVoiceId == voice.id;
-    final String? colorName =
-        voice.color != null && voice.color!.isNotEmpty ? voice.color : null;
+
+    // Check if this voice was tapped
+    final bool wasTapped = _tappedVoices[voice.id] ?? false;
+
+    // Get the voice color if it exists, otherwise use the avatar color
     final Color voiceColor =
-        colorName != null ? _colorMap[colorName] ?? avatarColor : avatarColor;
+        voice.color != null && voice.color!.isNotEmpty
+            ? _colorMap[voice.color!] ?? avatarColor
+            : avatarColor;
 
-    void showColorMenu() {
-      final RenderBox? renderBox = context.findRenderObject() as RenderBox?;
-      if (renderBox == null) return;
-      final position = renderBox.localToGlobal(
-        renderBox.size.center(Offset.zero),
-      );
-      _showColorSelectionMenu(context, voice, position);
-    }
+    // Only use animations for the currently playing item
+    return isPlaying
+        ? _buildPlayingVoiceItem(
+          context,
+          voice,
+          voiceColor,
+          isDarkMode,
+          isMobile,
+          wasTapped,
+        )
+        : _buildNonPlayingVoiceItem(
+          context,
+          voice,
+          voiceColor,
+          isDarkMode,
+          isMobile,
+          wasTapped,
+        );
+  }
 
-    return Padding(
+  // Build a voice item that is currently playing (with animations)
+  Widget _buildPlayingVoiceItem(
+    BuildContext context,
+    Voice voice,
+    Color voiceColor,
+    bool isDarkMode,
+    bool isMobile,
+    bool wasTapped,
+  ) {
+    return AnimatedBuilder(
+      animation: _animationController,
+      builder: (context, child) {
+        // Create a gentler animation curve
+        final curve = CurvedAnimation(
+          parent: _animationController,
+          curve: Curves.easeInOut,
+        );
+
+        // Reduce the scale effect to be more subtle
+        final scale = 1.0 + (curve.value * 0.03);
+
+        // Remove the rotation effect as it's causing too much movement
+        // Just use a very subtle scale animation instead
+
+        return Transform.scale(
+          scale: scale,
+          alignment: Alignment.center,
+          child: _buildVoiceItemContent(
+            context,
+            voice,
+            voiceColor,
+            isDarkMode,
+            isMobile,
+            wasTapped,
+            true, // isPlaying
+          ),
+        );
+      },
+    );
+  }
+
+  // Build a voice item that is not playing (without animations)
+  Widget _buildNonPlayingVoiceItem(
+    BuildContext context,
+    Voice voice,
+    Color voiceColor,
+    bool isDarkMode,
+    bool isMobile,
+    bool wasTapped,
+  ) {
+    return _buildVoiceItemContent(
+      context,
+      voice,
+      voiceColor,
+      isDarkMode,
+      isMobile,
+      wasTapped,
+      false, // isPlaying
+    );
+  }
+
+  // Common content for both playing and non-playing voice items
+  Widget _buildVoiceItemContent(
+    BuildContext context,
+    Voice voice,
+    Color voiceColor,
+    bool isDarkMode,
+    bool isMobile,
+    bool wasTapped,
+    bool isPlaying,
+  ) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
       key: ValueKey(voice.id),
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Tooltip(
-        message: 'Tap to play. Long press or right-click to change color.',
-        waitDuration: const Duration(seconds: 1),
-        child: ClipPad(
-          name: voice.name,
-          duration: voice.duration,
-          personaColor: voiceColor,
-          personaColorName: colorName,
-          isPlaying: isPlaying,
-          elapsed:
-              isPlaying ? Duration(seconds: _playbackDuration) : null,
-          onTap: () => widget.onVoiceTap(voice),
-          onLongPress: showColorMenu,
-          onSecondaryTap: showColorMenu,
+      width: isMobile ? 150 : 180,
+      margin: const EdgeInsets.only(bottom: 6),
+      decoration: BoxDecoration(
+        color:
+            isDarkMode
+                ? Theme.of(context).colorScheme.surfaceContainerHighest
+                : voiceColor.withOpacity(
+                  isPlaying ? 0.15 : 0.1,
+                ), // Adjusted opacity for better visibility
+        border: Border.all(
+          color:
+              isDarkMode
+                  ? (isPlaying
+                      ? Theme.of(context).colorScheme.primary.withOpacity(0.6)
+                      : Theme.of(context).colorScheme.outline)
+                  : voiceColor.withOpacity(
+                    isPlaying ? 0.5 : 0.3,
+                  ), // Increased opacity for better visibility
+          width: isPlaying ? 2.0 : 1.5, // Maintained thicker borders
+        ),
+        borderRadius: BorderRadius.circular(8), // Maintained sharper corners
+        boxShadow: [
+          BoxShadow(
+            color:
+                isDarkMode
+                    ? Colors.black.withOpacity(0.25)
+                    : voiceColor.withOpacity(
+                      isPlaying ? 0.25 : 0.1,
+                    ), // Adjusted shadow opacity
+            blurRadius: isPlaying ? 8 : 5, // Maintained larger blur radius
+            offset: const Offset(0, 3), // Maintained lower shadow
+            spreadRadius: isPlaying ? 1 : 0,
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: _HoverDetector(
+          builder: (context, isHovering) {
+            return Tooltip(
+              message:
+                  'Tap to play. Long press or right-click to change color.',
+              waitDuration: const Duration(seconds: 1),
+              child: GestureDetector(
+                // Add GestureDetector to handle right-click (secondary tap)
+                onSecondaryTap: () {
+                  // Show color selection menu on right-click
+                  final RenderBox renderBox =
+                      context.findRenderObject() as RenderBox;
+                  final position = renderBox.localToGlobal(
+                    renderBox.size.center(Offset.zero),
+                  );
+                  _showColorSelectionMenu(context, voice, position);
+                },
+                child: InkWell(
+                  // Use InkWell for more reliable tap detection
+                  onTap: () {
+                    // Animate the tap effect
+                    setState(() {
+                      _tappedVoices[voice.id] = true;
+                    });
+
+                    // Reset the animation controller and play it
+                    _tapAnimationController.reset();
+                    _tapAnimationController.forward().then((_) {
+                      setState(() {
+                        _tappedVoices[voice.id] = false;
+                      });
+                    });
+
+                    // Call the onVoiceTap callback
+                    widget.onVoiceTap(voice);
+                  },
+                  onLongPress: () {
+                    // Show color selection menu on long press
+                    final RenderBox renderBox =
+                        context.findRenderObject() as RenderBox;
+                    final position = renderBox.localToGlobal(
+                      renderBox.size.center(Offset.zero),
+                    );
+                    _showColorSelectionMenu(context, voice, position);
+                  },
+                  splashColor: voiceColor.withOpacity(0.3),
+                  highlightColor: voiceColor.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Stack(
+                    children: [
+                      // Wave animation background when playing
+                      if (isPlaying)
+                        Positioned.fill(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(
+                              7,
+                            ), // Match container border radius
+                            child: AnimatedBuilder(
+                              animation: _waveAnimationController,
+                              builder: (context, child) {
+                                return CustomPaint(
+                                  painter: _WavePainter(
+                                    animation: _waveAnimationController,
+                                    color: voiceColor,
+                                    isDarkMode: isDarkMode,
+                                  ),
+                                  size: Size.infinite,
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+
+                      // Tap animation overlay
+                      if (wasTapped)
+                        Positioned.fill(
+                          child: AnimatedBuilder(
+                            animation: _tapAnimationController,
+                            builder: (context, child) {
+                              return ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  7,
+                                ), // Match container border radius
+                                child: Opacity(
+                                  opacity: 1.0 - _tapAnimationController.value,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      gradient: RadialGradient(
+                                        colors: [
+                                          voiceColor.withOpacity(0.3),
+                                          voiceColor.withOpacity(0.0),
+                                        ],
+                                        center: Alignment.center,
+                                        radius:
+                                            0.8 +
+                                            (_tapAnimationController.value *
+                                                0.5),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+
+                      // Play icon overlay when hovering
+                      if (isHovering && !isPlaying)
+                        Positioned.fill(
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: voiceColor.withOpacity(
+                                0.2,
+                              ), // Increased opacity for better visibility
+                              borderRadius: BorderRadius.circular(
+                                7,
+                              ), // Match container border radius
+                            ),
+                            child: Center(
+                              child: Icon(
+                                Icons.play_arrow_rounded,
+                                color: voiceColor.withOpacity(
+                                  0.9,
+                                ), // Slightly transparent for a softer look
+                                size: 36, // Larger icon for better visibility
+                                weight: 700, // Bolder icon if available
+                              ),
+                            ),
+                          ),
+                        ),
+
+                      // Drag handle indicator (visible on hover)
+                      if (isHovering)
+                        Positioned(
+                          top: 4,
+                          right: 4,
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: voiceColor.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Icon(
+                              Icons.drag_indicator,
+                              size: 16,
+                              color: voiceColor.withOpacity(0.8),
+                            ),
+                          ),
+                        ),
+
+                      // Main content
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
+                        child: Row(
+                          children: [
+                            // Voice icon or playing indicator - Removing the icon
+                            isPlaying
+                                ? _buildPlayingIndicator(voiceColor)
+                                : SizedBox(
+                                  width: 4,
+                                ), // Replaced icon with small spacer
+
+                            const SizedBox(width: 8),
+
+                            // Voice name and duration
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    voice.name,
+                                    style: TextStyle(
+                                      fontSize: isMobile ? 13 : 14,
+                                      fontWeight:
+                                          isPlaying
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                      color:
+                                          isPlaying
+                                              ? voiceColor
+                                              : Theme.of(
+                                                context,
+                                              ).colorScheme.onSurface,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+
+                                  // Show duration when playing
+                                  if (isPlaying)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(
+                                        _formatDuration(_playbackDuration),
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w500,
+                                          color: voiceColor.withOpacity(0.8),
+                                          fontFamily: 'monospace',
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // Animated progress indicator at the bottom
+                      if (isPlaying)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: _buildProgressIndicator(voiceColor),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -680,11 +1070,26 @@ class _ReorderableWrapState extends State<ReorderableWrap>
         widget.onNoReorder?.call(index);
       },
       feedback: Material(
-        elevation: 0,
-        color: Colors.transparent,
-        child: SizedBox(
-          width: itemWidth,
-          child: widget.children[index],
+        elevation: 12.0, // Increased elevation for better shadow
+        shadowColor: Colors.black54,
+        borderRadius: BorderRadius.circular(10),
+        animationDuration: const Duration(milliseconds: 150),
+        child: Transform.scale(
+          scale: 1.05, // Slightly larger when dragging
+          child: Container(
+            width: itemWidth,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              boxShadow: [
+                BoxShadow(
+                  color: Theme.of(context).colorScheme.primary.withOpacity(0.4),
+                  blurRadius: 16,
+                  spreadRadius: 2,
+                ),
+              ],
+            ),
+            child: widget.children[index],
+          ),
         ),
       ),
       child: Tooltip(
@@ -743,24 +1148,29 @@ class _ReorderableWrapState extends State<ReorderableWrap>
                       ) // Add margin to show drop indicator
                       : EdgeInsets.zero,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppTheme.padRadius),
-                border:
+                borderRadius: BorderRadius.circular(10),
+                boxShadow:
                     isTarget
-                        ? Border.all(
-                          color: Theme.of(context).colorScheme.primary,
-                          width: 1,
-                        )
+                        ? [
+                          BoxShadow(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.primary.withOpacity(0.4),
+                            blurRadius: 12,
+                            spreadRadius: 3,
+                          ),
+                        ]
                         : null,
               ),
               child:
                   isTarget
                       ? AnimatedContainer(
-                        duration: AppTheme.motionDuration,
-                        curve: AppTheme.motionCurve,
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOutCubic,
                         decoration: BoxDecoration(
                           color: Theme.of(
                             context,
-                          ).colorScheme.primary.withAlpha(38),
+                          ).colorScheme.primary.withOpacity(0.15),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
                             color: Theme.of(

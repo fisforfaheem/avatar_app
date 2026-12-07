@@ -1,42 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../models/avatar.dart';
+import '../models/avatar_icons.dart';
+import '../services/library_archive.dart';
 import '../services/storage_service.dart';
+import '../utils/audio_file_name.dart';
 
-/// A handy list of icons users can pick from when creating an Avatar.
-/// Makes setup quick and easy! ✨
-final List<IconData> predefinedAvatarIcons = [
-  Icons.person,
-  Icons.face,
-  Icons.face_2,
-  Icons.face_3,
-  Icons.face_4,
-  Icons.face_5,
-  Icons.face_6,
-  Icons.face_retouching_natural,
-  Icons.sentiment_satisfied_alt,
-  Icons.emoji_emotions,
-  Icons.emoji_people,
-  Icons.sports_esports,
-  Icons.music_note,
-  Icons.pets,
-  Icons.workspace_premium,
-];
-
-/// A palette of colors users can assign to their Avatars.
-/// Helps keep things organized and visually distinct. 🎨
-final List<String> predefinedAvatarColors = [
-  'blue',
-  'purple',
-  'pink',
-  'orange',
-  'green',
-  'teal',
-  'red',
-  'amber',
-  'indigo',
-  'cyan',
-];
+export '../models/avatar_icons.dart';
 
 /// The main state management class for all things Avatar!
 ///
@@ -63,24 +33,23 @@ class AvatarProvider with ChangeNotifier {
   // The current text entered in the search bar.
   String _searchQuery = '';
 
-  // An instance of our storage service to handle saving/loading data to disk/prefs.
-  final StorageService _storageService = StorageService();
+  final StorageService _storageService;
 
-  // Are we currently busy loading data from storage? Used for loading indicators.
   bool _isLoading = true;
 
-  // If an error occurred during loading/saving, this holds the message.
   String? _errorMessage;
 
-  // Is an avatar deletion operation currently in progress?
   bool _isDeletingAvatar = false;
 
-  // --- Constructor ---
+  /// True after a failed load, so a later edit cannot overwrite the saved library.
+  bool _persistBlocked = false;
 
-  /// When the provider is first created, immediately try to load existing avatars.
-  AvatarProvider() {
-    debugPrint('AvatarProvider initialized - Loading avatars...');
-    _loadAvatarsFromStorage();
+  /// Completes when the first load from storage finishes.
+  late final Future<void> ready;
+
+  AvatarProvider({StorageService? storage})
+    : _storageService = storage ?? StorageService() {
+    ready = _loadAvatarsFromStorage();
   }
 
   // --- Public Getters ---
@@ -104,6 +73,9 @@ class AvatarProvider with ChangeNotifier {
   /// True if an avatar deletion is currently happening in the background.
   bool get isDeletingAvatar => _isDeletingAvatar;
 
+  /// True when the saved library could not be read and must not be overwritten.
+  bool get persistBlocked => _persistBlocked;
+
   /// Provides access to the predefined list of icons.
   List<IconData> get predefinedIcons => predefinedAvatarIcons;
 
@@ -116,45 +88,40 @@ class AvatarProvider with ChangeNotifier {
   /// This is usually called once when the provider is initialized.
   Future<void> _loadAvatarsFromStorage() async {
     try {
-      debugPrint('Attempting to load avatars from storage...');
       _isLoading = true;
-      _errorMessage = null; // Clear previous errors
-      notifyListeners(); // Notify UI about loading state
+      _errorMessage = null;
+      notifyListeners();
 
-      // Call the storage service to get the saved data.
       final loadedAvatars = await _storageService.loadAvatars();
-      _avatars.clear(); // Clear the current list
-      _avatars.addAll(loadedAvatars); // Add the loaded avatars
-      debugPrint('Loaded ${_avatars.length} avatars successfully.');
-
-      _errorMessage = null; // Ensure error message is cleared on success
+      _avatars
+        ..clear()
+        ..addAll(loadedAvatars);
+      _persistBlocked = false;
+      _errorMessage = null;
     } catch (e, stackTrace) {
-      // Uh oh, something went wrong during loading.
       _errorMessage = 'Failed to load avatars: ${e.toString()}';
-      debugPrint('$_errorMessage\nStack trace:\n$stackTrace 😭');
-      _avatars.clear(); // Clear avatars on error to avoid inconsistent state
+      _persistBlocked = true;
+      debugPrint('$_errorMessage\nStack trace:\n$stackTrace');
+      _avatars.clear();
     } finally {
-      // Whether loading succeeded or failed, we're no longer loading.
       _isLoading = false;
-      notifyListeners(); // Notify UI about the final state (loaded data or error)
+      notifyListeners();
     }
   }
 
-  /// Saves the current list of avatars (_avatars) to storage via `StorageService`.
-  /// This should be called *after* any modification to the avatars list or their contents.
   Future<void> _saveAvatarsToStorage() async {
+    if (_persistBlocked) {
+      throw StateError(
+        'Refusing to save because the avatar library failed to load.',
+      );
+    }
     try {
-      debugPrint('Saving ${_avatars.length} avatars to storage...');
       await _storageService.saveAvatars(_avatars);
-      _errorMessage = null; // Clear any previous save errors
-      debugPrint('Avatars saved successfully.');
+      _errorMessage = null;
     } catch (e, stackTrace) {
-      // Saving failed! This is more critical than loading usually.
       _errorMessage = 'Failed to save avatars: ${e.toString()}';
-      debugPrint('$_errorMessage\nStack trace:\n$stackTrace 💾❌');
-      // Notify listeners about the error state, but don't clear local data.
+      debugPrint('$_errorMessage\nStack trace:\n$stackTrace');
       notifyListeners();
-      // Rethrow the error so the calling function knows saving failed.
       rethrow;
     }
   }
@@ -236,56 +203,47 @@ class AvatarProvider with ChangeNotifier {
   /// Adds a new avatar to the list and saves the changes.
   Future<Avatar> addAvatar(
     String name, {
-    IconData? icon, // Optional icon
-    String? color, // Optional color
-    String? imagePath, // Optional custom image path
-    Uint8List? imageBytes, // Optional image data for web
-    String? imageName, // Optional image name for web
+    IconData? icon,
+    String? color,
+    String? imagePath,
+    Uint8List? imageBytes,
+    String? imageName,
   }) async {
-    // Basic validation: Need a name!
+    await ready;
     if (name.trim().isEmpty) {
       throw ArgumentError('Avatar name cannot be empty.');
     }
 
+    Avatar? created;
     try {
-      debugPrint('Adding new avatar with name: "$name"...');
-      _isLoading = true; // Indicate activity
+      _isLoading = true;
       _errorMessage = null;
       notifyListeners();
 
-      String? finalImagePath = imagePath;
-
-      // If we have image bytes (from web), save them and get a path
-      if (kIsWeb && imageBytes != null && imageName != null) {
-        // On web, we might not get a traditional file path.
-        // We'll store the bytes in the StorageService, which will return a usable "path" or handle it internally.
+      var finalImagePath = imagePath;
+      if (imageBytes != null && imageName != null) {
         finalImagePath = await _storageService.saveAvatarImage(
           imageBytes,
           imageName,
         );
       }
 
-      // Create the new Avatar object.
       final newAvatar = Avatar(
         name: name.trim(),
         icon: icon,
         color: color,
-        imagePath: finalImagePath, // Use the potentially new path from storage
+        imagePath: finalImagePath,
       );
-
-      // Add the new avatar to our in-memory list.
+      created = newAvatar;
       _avatars.add(newAvatar);
-
-      // Persist the changes to storage.
       await _saveAvatarsToStorage();
-
-      debugPrint('Successfully added avatar with ID: ${newAvatar.id}');
-      return newAvatar; // Return the newly created avatar
+      return newAvatar;
     } catch (e) {
-      // Handle potential errors during saving.
+      if (created != null) {
+        _avatars.remove(created);
+      }
       _errorMessage = 'Failed to add avatar: ${e.toString()}';
       debugPrint(_errorMessage);
-      // Rethrow the error so the UI can display a message.
       rethrow;
     } finally {
       _isLoading = false; // Done with the add operation
@@ -301,55 +259,55 @@ class AvatarProvider with ChangeNotifier {
     IconData? icon,
     String? color,
     String? imagePath,
-    bool clearImagePath = false, // Explicit flag to remove image
+    Uint8List? imageBytes,
+    String? imageName,
+    bool clearImagePath = false,
   }) async {
-    // Find the index of the avatar to update.
+    await ready;
     final avatarIndex = _avatars.indexWhere((avatar) => avatar.id == id);
 
-    if (avatarIndex != -1) {
-      debugPrint('Updating avatar with ID: $id');
-      final originalAvatar = _avatars[avatarIndex];
-
-      // Create the updated avatar using copyWith.
-      // Use new values if provided, otherwise keep the originals.
-      final updatedAvatar = originalAvatar.copyWith(
-        name: name?.trim(), // Trim new name if provided
-        icon: icon,
-        color: color,
-        // Handle image path update/removal:
-        imagePath:
-            clearImagePath ? null : (imagePath ?? originalAvatar.imagePath),
-      );
-
-      // Replace the old avatar with the updated one in the list.
-      _avatars[avatarIndex] = updatedAvatar;
-
-      // If the *selected* avatar is the one being edited, update the selection too.
-      if (_selectedAvatar?.id == id) {
-        _selectedAvatar = updatedAvatar;
-        debugPrint('Updated selected avatar as well.');
-      }
-
-      // Save the changes.
-      try {
-        await _saveAvatarsToStorage();
-        notifyListeners(); // Notify UI after successful save
-        debugPrint('Avatar $id updated successfully.');
-      } catch (e) {
-        // If saving fails, we should arguably revert the change in memory
-        // or at least inform the user more clearly.
-        // For now, we've already set the error message in _saveAvatarsToStorage.
-        debugPrint('Failed to save update for avatar $id.');
-        // We already notified listeners about the error in _saveAvatarsToStorage.
-        // Consider if a revert is needed here.
-        _avatars[avatarIndex] = originalAvatar; // Revert the change in memory
-        if (_selectedAvatar?.id == id) _selectedAvatar = originalAvatar;
-        notifyListeners(); // Notify about the revert
-        rethrow; // Rethrow the save error
-      }
-    } else {
-      debugPrint('Attempted to update non-existent avatar with ID: $id 🤷‍♂️');
+    if (avatarIndex == -1) {
       throw Exception('Avatar with ID $id not found for update.');
+    }
+
+    final originalAvatar = _avatars[avatarIndex];
+    var nextImagePath = clearImagePath ? null : originalAvatar.imagePath;
+    if (!clearImagePath && imageBytes != null && imageName != null) {
+      nextImagePath = await _storageService.saveAvatarImage(
+        imageBytes,
+        imageName,
+      );
+    } else if (!clearImagePath && imagePath != null) {
+      nextImagePath = imagePath;
+    }
+
+    final updatedAvatar = originalAvatar.copyWith(
+      name:
+          (name == null || name.trim().isEmpty)
+              ? originalAvatar.name
+              : name.trim(),
+      icon: icon ?? originalAvatar.icon,
+      color: color ?? originalAvatar.color,
+      imagePath: nextImagePath,
+    );
+
+    _avatars[avatarIndex] = updatedAvatar;
+    if (_selectedAvatar?.id == id) {
+      _selectedAvatar = updatedAvatar;
+    }
+
+    try {
+      await _saveAvatarsToStorage();
+      if (originalAvatar.imagePath != null &&
+          originalAvatar.imagePath != nextImagePath) {
+        await _storageService.deleteStoredAsset(originalAvatar.imagePath!);
+      }
+      notifyListeners();
+    } catch (e) {
+      _avatars[avatarIndex] = originalAvatar;
+      if (_selectedAvatar?.id == id) _selectedAvatar = originalAvatar;
+      notifyListeners();
+      rethrow;
     }
   }
 
@@ -380,6 +338,7 @@ class AvatarProvider with ChangeNotifier {
   /// Removes an avatar and all its associated voice data (including audio files).
   /// This operation is asynchronous to avoid blocking the UI, especially during file deletion.
   Future<void> removeAvatar(String id) async {
+    await ready;
     // Prevent concurrent deletions or operations while deleting.
     if (_isDeletingAvatar) {
       debugPrint(
@@ -445,7 +404,7 @@ class AvatarProvider with ChangeNotifier {
           // or processing in batches.
           // For simplicity here, we await, but add a small delay.
           try {
-            await _storageService.deleteAudioFile(voice.audioUrl);
+            await _storageService.deleteStoredAsset(voice.audioUrl);
             deletedFiles++;
           } catch (deleteError) {
             failedFiles++;
@@ -487,85 +446,61 @@ class AvatarProvider with ChangeNotifier {
 
   /// Adds a new voice to a specific avatar and saves the changes.
   Future<void> addVoiceToAvatar(String avatarId, Voice newVoice) async {
+    await ready;
     final avatarIndex = _avatars.indexWhere((avatar) => avatar.id == avatarId);
-    if (avatarIndex != -1) {
-      debugPrint('Adding voice "${newVoice.name}" to avatar ID: $avatarId');
-
-      Voice voiceToAdd = newVoice;
-
-      // If the voice has bytes, it means it's a new upload that needs saving.
-      if (newVoice.audioBytes != null) {
-        final fileName =
-            '${DateTime.now().millisecondsSinceEpoch}_${newVoice.name}.mp3'; // Assume mp3 for simplicity
-        final savedPath = await saveAudioFile(fileName, newVoice.audioBytes!);
-
-        if (savedPath != null) {
-          // Create a new Voice object with the final URL and no bytes.
-          voiceToAdd = newVoice.copyWith(audioUrl: savedPath, audioBytes: null);
-        } else {
-          // Handle failed save, maybe by skipping this voice
-          debugPrint('Could not save voice "${newVoice.name}", skipping.');
-          return;
-        }
-      }
-
-      final avatar = _avatars[avatarIndex];
-      // Create a new list with the existing voices plus the new one.
-      final updatedVoices = [...avatar.voices, voiceToAdd];
-      // Create an updated avatar object with the new voices list.
-      _avatars[avatarIndex] = avatar.copyWith(voices: updatedVoices);
-
-      // Save the updated avatar list to persistent storage.
-      await _saveAvatarsToStorage();
-
-      notifyListeners(); // Notify UI to rebuild.
-    } else {
+    if (avatarIndex == -1) {
       debugPrint('Avatar with ID $avatarId not found.');
+      return;
     }
+
+    final voiceToAdd = await _storeVoiceBytes(newVoice);
+    final avatar = _avatars[avatarIndex];
+    final updatedVoices = [...avatar.voices, voiceToAdd];
+    _avatars[avatarIndex] = avatar.copyWith(voices: updatedVoices);
+    await _saveAvatarsToStorage();
+    notifyListeners();
   }
 
-  /// Adds multiple voices to a specific avatar at once.
   Future<void> addMultipleVoicesToAvatar(
     String avatarId,
     List<Voice> newVoices,
   ) async {
+    await ready;
     final avatarIndex = _avatars.indexWhere((avatar) => avatar.id == avatarId);
-    if (avatarIndex != -1) {
-      debugPrint('Adding ${newVoices.length} voices to avatar ID: $avatarId');
-
-      List<Voice> voicesToAdd = [];
-      for (final voice in newVoices) {
-        if (voice.audioBytes != null) {
-          final fileName =
-              '${DateTime.now().millisecondsSinceEpoch}_${voice.name}.mp3';
-          final savedPath = await saveAudioFile(fileName, voice.audioBytes!);
-          if (savedPath != null) {
-            voicesToAdd.add(
-              voice.copyWith(audioUrl: savedPath, audioBytes: null),
-            );
-          } else {
-            debugPrint('Could not save voice "${voice.name}", skipping.');
-          }
-        } else {
-          // If no bytes, assume it's a pre-existing voice object (less common case).
-          voicesToAdd.add(voice);
-        }
-      }
-
-      if (voicesToAdd.isNotEmpty) {
-        final avatar = _avatars[avatarIndex];
-        final updatedVoices = [...avatar.voices, ...voicesToAdd];
-        _avatars[avatarIndex] = avatar.copyWith(voices: updatedVoices);
-        await _saveAvatarsToStorage();
-        notifyListeners();
-      }
-    } else {
+    if (avatarIndex == -1) {
       debugPrint('Avatar with ID $avatarId not found.');
+      return;
     }
+
+    final voicesToAdd = <Voice>[];
+    for (final voice in newVoices) {
+      voicesToAdd.add(await _storeVoiceBytes(voice));
+    }
+
+    if (voicesToAdd.isEmpty) return;
+    final avatar = _avatars[avatarIndex];
+    final updatedVoices = [...avatar.voices, ...voicesToAdd];
+    _avatars[avatarIndex] = avatar.copyWith(voices: updatedVoices);
+    await _saveAvatarsToStorage();
+    notifyListeners();
+  }
+
+  Future<Voice> _storeVoiceBytes(Voice voice) async {
+    if (voice.audioBytes == null) return voice;
+    final fileName = audioStorageFileName(
+      displayName: voice.name,
+      originalFileName: voice.audioUrl,
+    );
+    final savedPath = await _storageService.saveAudioFile(
+      fileName,
+      voice.audioBytes!,
+    );
+    return voice.copyWith(audioUrl: savedPath, audioBytes: null);
   }
 
   /// Removes a specific voice from an avatar.
   Future<void> removeVoiceFromAvatar(String avatarId, String voiceId) async {
+    await ready;
     final avatarIndex = _avatars.indexWhere((a) => a.id == avatarId);
     if (avatarIndex != -1) {
       debugPrint('Removing voice ID: $voiceId from avatar ID: $avatarId');
@@ -596,7 +531,7 @@ class AvatarProvider with ChangeNotifier {
         // Now, delete the associated audio file.
         try {
           debugPrint('Deleting audio file: $audioUrlToDelete');
-          await _storageService.deleteAudioFile(audioUrlToDelete!);
+          await _storageService.deleteStoredAsset(audioUrlToDelete!);
           debugPrint('Audio file deleted successfully.');
         } catch (e) {
           // Log error but the main removal from the list is already done.
@@ -613,6 +548,7 @@ class AvatarProvider with ChangeNotifier {
 
   /// Removes ALL voices from a specific avatar and deletes their audio files.
   Future<void> removeAllVoicesFromAvatar(String avatarId) async {
+    await ready;
     final avatarIndex = _avatars.indexWhere((avatar) => avatar.id == avatarId);
     if (avatarIndex != -1) {
       debugPrint('Removing ALL voices from avatar ID: $avatarId');
@@ -637,7 +573,7 @@ class AvatarProvider with ChangeNotifier {
       int failedDeletions = 0;
       for (final url in urlsToDelete) {
         try {
-          await _storageService.deleteAudioFile(url);
+          await _storageService.deleteStoredAsset(url);
           await Future.delayed(const Duration(milliseconds: 20)); // Small delay
         } catch (e) {
           failedDeletions++;
@@ -660,6 +596,7 @@ class AvatarProvider with ChangeNotifier {
     int oldIndex,
     int newIndex,
   ) async {
+    await ready;
     final avatarIndex = _avatars.indexWhere((avatar) => avatar.id == avatarId);
     if (avatarIndex != -1) {
       final avatar = _avatars[avatarIndex];
@@ -711,6 +648,7 @@ class AvatarProvider with ChangeNotifier {
     String voiceId,
     String? colorName,
   ) async {
+    await ready;
     final avatarIndex = _avatars.indexWhere((avatar) => avatar.id == avatarId);
     if (avatarIndex != -1) {
       final avatar = _avatars[avatarIndex];
@@ -756,6 +694,7 @@ class AvatarProvider with ChangeNotifier {
   /// This usually doesn't need to notify listeners immediately unless the UI
   /// specifically displays play counts or sorts by recent plays dynamically.
   Future<void> trackVoiceUsage(String avatarId, String voiceId) async {
+    await ready;
     final avatarIndex = _avatars.indexWhere((avatar) => avatar.id == avatarId);
     if (avatarIndex != -1) {
       final avatar = _avatars[avatarIndex];
@@ -776,8 +715,7 @@ class AvatarProvider with ChangeNotifier {
         // Save the updated data.
         // We might debounce this save later if it causes performance issues.
         await _saveAvatarsToStorage();
-        // Optional: Notify listeners if UI needs to react to play count changes.
-        // notifyListeners();
+        notifyListeners();
         debugPrint(
           'Tracked usage for voice $voiceId. New count: ${updatedVoice.playCount}',
         );
@@ -848,21 +786,107 @@ class AvatarProvider with ChangeNotifier {
 
   /// Saves an audio file using the StorageService.
   /// Returns the path where the file was saved, or null on failure.
-  Future<String?> saveAudioFile(String fileName, Uint8List fileBytes) async {
+  Future<String> saveAudioFile(String fileName, Uint8List fileBytes) async {
+    await ready;
     try {
-      // For web, the storage service will handle the bytes differently.
-      // For native, it will save them to a file.
-      final savedPath = await _storageService.saveAudioFile(
-        fileName,
-        fileBytes,
-      );
-      return savedPath;
+      return await _storageService.saveAudioFile(fileName, fileBytes);
     } catch (e, stackTrace) {
       _errorMessage = 'Failed to save audio file: $e';
-      debugPrint('$_errorMessage\nStack trace:\n$stackTrace 😢');
+      debugPrint('$_errorMessage\n$stackTrace');
       notifyListeners();
-      return null;
+      rethrow;
     }
+  }
+
+  /// JSON document containing every avatar plus the bytes for clips and images.
+  Future<String> exportLibraryJson() async {
+    await ready;
+    final audioByUrl = <String, Uint8List>{};
+    final imageByPath = <String, Uint8List>{};
+    for (final avatar in _avatars) {
+      final imagePath = avatar.imagePath;
+      if (imagePath != null) {
+        final bytes = await _storageService.loadAssetBytes(imagePath);
+        if (bytes != null) imageByPath[imagePath] = bytes;
+      }
+      for (final voice in avatar.voices) {
+        final bytes = await _storageService.loadAssetBytes(voice.audioUrl);
+        if (bytes != null) audioByUrl[voice.audioUrl] = bytes;
+      }
+    }
+    return encodeLibrary(
+      avatars: _avatars,
+      audioByUrl: audioByUrl,
+      imageByPath: imageByPath,
+    );
+  }
+
+  /// Replaces the current library with one produced by [exportLibraryJson].
+  Future<void> importLibraryJson(String raw) async {
+    await ready;
+    final decoded = decodeLibrary(raw);
+    final previousAssets = <String>[
+      for (final avatar in _avatars) ...[
+        if (avatar.imagePath != null) avatar.imagePath!,
+        for (final voice in avatar.voices) voice.audioUrl,
+      ],
+    ];
+
+    final rebuilt = <Avatar>[];
+    for (final avatar in decoded.avatars) {
+      var imagePath = avatar.imagePath;
+      final imageBytes =
+          imagePath == null ? null : decoded.imageByPath[imagePath];
+      if (imageBytes != null) {
+        imagePath = await _storageService.saveAvatarImage(
+          imageBytes,
+          'imported-image.png',
+        );
+      }
+
+      final voices = <Voice>[];
+      for (final voice in avatar.voices) {
+        final audioBytes = decoded.audioByUrl[voice.audioUrl];
+        if (audioBytes == null) {
+          voices.add(voice);
+          continue;
+        }
+        voices.add(
+          await _storeVoiceBytes(voice.copyWith(audioBytes: audioBytes)),
+        );
+      }
+      rebuilt.add(avatar.copyWith(imagePath: imagePath, voices: voices));
+    }
+
+    final wasBlocked = _persistBlocked;
+    final previous = List<Avatar>.from(_avatars);
+    _persistBlocked = false;
+    _avatars
+      ..clear()
+      ..addAll(rebuilt);
+    _selectedAvatar = null;
+    try {
+      await _saveAvatarsToStorage();
+    } catch (e) {
+      _persistBlocked = wasBlocked;
+      _avatars
+        ..clear()
+        ..addAll(previous);
+      rethrow;
+    }
+
+    final kept = <String>{
+      for (final avatar in rebuilt) ...[
+        if (avatar.imagePath != null) avatar.imagePath!,
+        for (final voice in avatar.voices) voice.audioUrl,
+      ],
+    };
+    for (final asset in previousAssets) {
+      if (!kept.contains(asset)) {
+        await _storageService.deleteStoredAsset(asset);
+      }
+    }
+    notifyListeners();
   }
 
   /// Forces a reload of avatar data from storage.
@@ -875,6 +899,7 @@ class AvatarProvider with ChangeNotifier {
   /// Deletes ALL avatars, voices, and associated audio files.
   /// USE WITH EXTREME CAUTION! 💣
   Future<void> deleteAllAvatars() async {
+    await ready;
     if (_isDeletingAvatar) {
       debugPrint('Deletion already in progress, skipping deleteAllAvatars.');
       return;
@@ -928,7 +953,7 @@ class AvatarProvider with ChangeNotifier {
       int errorCount = 0;
       for (final audioUrl in audioFilesToDelete) {
         try {
-          await _storageService.deleteAudioFile(audioUrl);
+          await _storageService.deleteStoredAsset(audioUrl);
           deletedCount++;
           // Small delay
           await Future.delayed(const Duration(milliseconds: 20));

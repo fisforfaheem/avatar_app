@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
-import 'dart:io';
 import 'package:provider/provider.dart';
+
+import '../platform/is_windows.dart';
 import '../providers/audio_routing_provider.dart';
 import '../screens/home_screen.dart';
 import 'audio_routing_status.dart';
@@ -17,7 +17,7 @@ class HomeScreenWrapper extends StatelessWidget {
 
     // Only relevant for Windows
     final bool shouldShowAudioRouting =
-        !kIsWeb && Platform.isWindows && routingProvider.showRoutingHints;
+        isWindowsDesktop && routingProvider.showRoutingHints;
 
     return Scaffold(
       body: Stack(

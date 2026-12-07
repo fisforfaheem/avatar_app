@@ -1,10 +1,12 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
+
 import '../models/avatar.dart';
 import '../providers/avatar_provider.dart';
+import '../services/storage_service.dart';
+import '../widgets/future_asset_builder.dart';
 
 class AvatarEditScreen extends StatefulWidget {
   final Avatar avatar;
@@ -19,7 +21,10 @@ class _AvatarEditScreenState extends State<AvatarEditScreen> {
   late TextEditingController _nameController;
   late IconData _selectedIcon;
   late String _selectedColor;
-  File? _selectedImage;
+  Uint8List? _selectedImageBytes;
+  String? _selectedImageName;
+  String? _existingImagePath;
+  bool _imageCleared = false;
   bool _isImageLoading = false;
   final ImagePicker _imagePicker = ImagePicker();
 
@@ -30,10 +35,7 @@ class _AvatarEditScreenState extends State<AvatarEditScreen> {
     _selectedIcon = widget.avatar.icon;
     _selectedColor = widget.avatar.color;
 
-    // Initialize image if avatar has one
-    if (widget.avatar.imagePath != null) {
-      _selectedImage = File(widget.avatar.imagePath!);
-    }
+    _existingImagePath = widget.avatar.imagePath;
   }
 
   @override
@@ -104,7 +106,9 @@ class _AvatarEditScreenState extends State<AvatarEditScreen> {
         name: _nameController.text.trim(),
         color: _selectedColor,
         icon: _selectedIcon,
-        imagePath: _selectedImage?.path,
+        imageBytes: _selectedImageBytes,
+        imageName: _selectedImageName,
+        clearImagePath: _imageCleared,
       );
 
       if (!mounted) return;
@@ -164,16 +168,29 @@ class _AvatarEditScreenState extends State<AvatarEditScreen> {
                                   color: _getColorFromString(_selectedColor),
                                 ),
                               )
-                              : _selectedImage != null
+                              : _selectedImageBytes != null ||
+                                  _existingImagePath != null
                               ? Stack(
                                 fit: StackFit.expand,
                                 children: [
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(14),
-                                    child: Image.file(
-                                      _selectedImage!,
-                                      fit: BoxFit.cover,
-                                    ),
+                                    child:
+                                        _selectedImageBytes != null
+                                            ? Image.memory(
+                                              _selectedImageBytes!,
+                                              fit: BoxFit.cover,
+                                            )
+                                            : FutureAssetBuilder(
+                                              assetKey: _existingImagePath!,
+                                              loader: loadLibraryAsset,
+                                              builder:
+                                                  (context, data) =>
+                                                      Image.memory(
+                                                        data!,
+                                                        fit: BoxFit.cover,
+                                                      ),
+                                            ),
                                   ),
                                   Positioned(
                                     top: 5,
@@ -395,13 +412,27 @@ class _AvatarEditScreenState extends State<AvatarEditScreen> {
                 ],
               ),
               child:
-                  _selectedImage != null
+                  _selectedImageBytes != null
                       ? ClipOval(
-                        child: Image.file(
-                          _selectedImage!,
+                        child: Image.memory(
+                          _selectedImageBytes!,
                           fit: BoxFit.cover,
                           width: 160,
                           height: 160,
+                        ),
+                      )
+                      : _existingImagePath != null
+                      ? ClipOval(
+                        child: FutureAssetBuilder(
+                          assetKey: _existingImagePath!,
+                          loader: loadLibraryAsset,
+                          builder:
+                              (context, data) => Image.memory(
+                                data!,
+                                fit: BoxFit.cover,
+                                width: 160,
+                                height: 160,
+                              ),
                         ),
                       )
                       : Icon(_selectedIcon, size: 80, color: Colors.white),
@@ -895,9 +926,12 @@ class _AvatarEditScreenState extends State<AvatarEditScreen> {
       );
 
       if (pickedFile != null) {
+        final bytes = await pickedFile.readAsBytes();
         if (!mounted) return;
         setState(() {
-          _selectedImage = File(pickedFile.path);
+          _selectedImageBytes = bytes;
+          _selectedImageName = pickedFile.name;
+          _imageCleared = false;
         });
       }
     } catch (e) {
@@ -920,7 +954,10 @@ class _AvatarEditScreenState extends State<AvatarEditScreen> {
   void _removeImage() {
     if (!mounted) return;
     setState(() {
-      _selectedImage = null;
+      _selectedImageBytes = null;
+      _selectedImageName = null;
+      _existingImagePath = null;
+      _imageCleared = true;
     });
   }
 }

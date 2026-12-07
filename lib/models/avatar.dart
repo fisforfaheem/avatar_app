@@ -1,6 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
-import 'package:uuid/uuid.dart'; // Used for generating unique IDs
-import 'dart:typed_data'; // Added for Uint8List
+import 'package:uuid/uuid.dart';
+
+/// Sentinel so copyWith can tell "leave this field" from "set this field to null".
+const Object _keep = Object();
 
 // --- Avatar Class --- //
 
@@ -45,21 +49,23 @@ class Avatar {
   /// Creates a copy of this Avatar but allows you to change specific properties.
   /// Super useful for updating state immutably (without changing the original object).
   Avatar copyWith({
-    String? name, // New name?
-    String? color, // New color?
-    List<Voice>? voices, // New list of voices?
-    IconData? icon, // New icon?
-    String? imagePath, // New image path?
+    Object? name = _keep,
+    Object? color = _keep,
+    Object? voices = _keep,
+    Object? icon = _keep,
+    Object? imagePath = _keep,
   }) {
     return Avatar(
-      id: id, // Keep the original ID.
-      name:
-          name ??
-          this.name, // Use new name if provided, otherwise keep the old one.
-      color: color ?? this.color, // Use new color if provided, etc.
-      voices: voices ?? this.voices,
-      icon: icon ?? this.icon,
-      imagePath: imagePath ?? this.imagePath,
+      id: id,
+      name: identical(name, _keep) ? this.name : name as String,
+      color: identical(color, _keep) ? this.color : color as String,
+      voices:
+          identical(voices, _keep)
+              ? this.voices
+              : List<Voice>.from(voices as List<Voice>),
+      icon: identical(icon, _keep) ? this.icon : icon as IconData,
+      imagePath:
+          identical(imagePath, _keep) ? this.imagePath : imagePath as String?,
     );
   }
 
@@ -135,26 +141,33 @@ class Voice {
   /// Creates a copy of this Voice with updated properties.
   /// Again, great for immutable state updates.
   Voice copyWith({
-    String? name, // New name?
-    String? audioUrl, // New audio source?
-    Uint8List? audioBytes, // New audio bytes?
-    Duration? duration, // New duration?
-    String? category, // New category?
-    int? playCount, // New play count?
-    DateTime? lastPlayed, // New last played time?
-    String? color, // New color?
+    Object? name = _keep,
+    Object? audioUrl = _keep,
+    Object? audioBytes = _keep,
+    Object? duration = _keep,
+    Object? category = _keep,
+    Object? playCount = _keep,
+    Object? lastPlayed = _keep,
+    Object? color = _keep,
   }) {
     return Voice(
-      id: id, // Keep the original ID.
-      name: name ?? this.name, // Use new if provided, else old.
-      audioUrl: audioUrl ?? this.audioUrl,
-      audioBytes: audioBytes ?? this.audioBytes,
-      duration: duration ?? this.duration,
-      createdAt: createdAt, // Keep original creation time.
-      category: category ?? this.category,
-      playCount: playCount ?? this.playCount,
-      lastPlayed: lastPlayed ?? this.lastPlayed,
-      color: color ?? this.color,
+      id: id,
+      name: identical(name, _keep) ? this.name : name as String,
+      audioUrl: identical(audioUrl, _keep) ? this.audioUrl : audioUrl as String,
+      audioBytes:
+          identical(audioBytes, _keep)
+              ? this.audioBytes
+              : audioBytes as Uint8List?,
+      duration:
+          identical(duration, _keep) ? this.duration : duration as Duration,
+      createdAt: createdAt,
+      category: identical(category, _keep) ? this.category : category as String,
+      playCount: identical(playCount, _keep) ? this.playCount : playCount as int,
+      lastPlayed:
+          identical(lastPlayed, _keep)
+              ? this.lastPlayed
+              : lastPlayed as DateTime?,
+      color: identical(color, _keep) ? this.color : color as String?,
     );
   }
 

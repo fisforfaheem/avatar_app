@@ -1,9 +1,8 @@
-import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
+
 import '../providers/avatar_provider.dart';
 
 class AddAvatarScreen extends StatefulWidget {
@@ -17,7 +16,6 @@ class _AddAvatarScreenState extends State<AddAvatarScreen> {
   final TextEditingController _nameController = TextEditingController();
   late IconData _selectedIcon;
   late String _selectedColor;
-  File? _selectedImage;
   Uint8List? _selectedImageBytes;
   String? _selectedImageName;
   bool _isImageLoading = false;
@@ -81,20 +79,12 @@ class _AddAvatarScreenState extends State<AddAvatarScreen> {
       );
 
       if (pickedFile != null) {
-        if (kIsWeb) {
-          final bytes = await pickedFile.readAsBytes();
-          setState(() {
-            _selectedImageBytes = bytes;
-            _selectedImageName = pickedFile.name;
-            _selectedImage = null; // Clear native file
-          });
-        } else {
-          setState(() {
-            _selectedImage = File(pickedFile.path);
-            _selectedImageBytes = null; // Clear web bytes
-            _selectedImageName = null;
-          });
-        }
+        final bytes = await pickedFile.readAsBytes();
+        if (!mounted) return;
+        setState(() {
+          _selectedImageBytes = bytes;
+          _selectedImageName = pickedFile.name;
+        });
       }
     } catch (e) {
       if (mounted) {
@@ -115,7 +105,6 @@ class _AddAvatarScreenState extends State<AddAvatarScreen> {
   // Remove the selected image
   void _removeImage() {
     setState(() {
-      _selectedImage = null;
       _selectedImageBytes = null;
       _selectedImageName = null;
     });
@@ -148,13 +137,10 @@ class _AddAvatarScreenState extends State<AddAvatarScreen> {
         return;
       }
 
-      String? imagePath = _selectedImage?.path;
-
       Navigator.of(context).pop({
         'name': _nameController.text.trim(),
         'icon': _selectedIcon,
         'color': _selectedColor,
-        'imagePath': imagePath,
         'imageBytes': _selectedImageBytes,
         'imageName': _selectedImageName,
       });
@@ -212,25 +198,16 @@ class _AddAvatarScreenState extends State<AddAvatarScreen> {
                                   color: _getColorFromString(_selectedColor),
                                 ),
                               )
-                              : (_selectedImage != null ||
-                                  _selectedImageBytes != null)
+                              : _selectedImageBytes != null
                               ? Stack(
                                 fit: StackFit.expand,
                                 children: [
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(14),
-                                    child:
-                                        kIsWeb && _selectedImageBytes != null
-                                            ? Image.memory(
-                                              _selectedImageBytes!,
-                                              fit: BoxFit.cover,
-                                            )
-                                            : _selectedImage != null
-                                            ? Image.file(
-                                              _selectedImage!,
-                                              fit: BoxFit.cover,
-                                            )
-                                            : const SizedBox(),
+                                    child: Image.memory(
+                                      _selectedImageBytes!,
+                                      fit: BoxFit.cover,
+                                    ),
                                   ),
                                   Positioned(
                                     top: 5,
@@ -460,10 +437,10 @@ class _AddAvatarScreenState extends State<AddAvatarScreen> {
                 ],
               ),
               child:
-                  _selectedImage != null
+                  _selectedImageBytes != null
                       ? ClipOval(
-                        child: Image.file(
-                          _selectedImage!,
+                        child: Image.memory(
+                          _selectedImageBytes!,
                           fit: BoxFit.cover,
                           width: 160,
                           height: 160,

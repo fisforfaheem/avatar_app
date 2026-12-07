@@ -1,7 +1,11 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'dart:io';
-import 'package:flutter/foundation.dart';
+
+import '../platform/is_windows.dart';
 import '../providers/avatar_provider.dart';
 import '../providers/theme_provider.dart';
 import '../providers/audio_routing_provider.dart';
@@ -66,7 +70,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const SizedBox(height: 32),
 
                     // Audio settings section - only show on Windows
-                    if (!kIsWeb && Platform.isWindows) ...[
+                    if (isWindowsDesktop) ...[
                       _buildSectionHeader(context, 'Call Center Integration'),
                       _buildAudioRoutingOptions(context),
                       const SizedBox(height: 32),
@@ -75,8 +79,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     // Data management section
                     _buildSectionHeader(context, 'Data Management'),
                     const SizedBox(height: 8),
-
-                    // Clear all data option
+                    _buildLibraryTransfer(context),
+                    const SizedBox(height: 12),
                     _buildClearDataOption(context),
                   ],
                 ),
@@ -414,6 +418,133 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  Widget _buildLibraryTransfer(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Backup',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Export writes every avatar, image, and clip into one JSON file. Import replaces the library on this device.',
+              style: TextStyle(
+                fontSize: 14,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: () => _exportLibrary(context),
+                  child: const Text('Export library'),
+                ),
+                OutlinedButton(
+                  onPressed: () => _confirmImport(context),
+                  child: const Text('Import library'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _exportLibrary(BuildContext context) async {
+    final provider = Provider.of<AvatarProvider>(context, listen: false);
+    try {
+      final json = await provider.exportLibraryJson();
+      final bytes = Uint8List.fromList(utf8.encode(json));
+      await FilePicker.saveFile(
+        dialogTitle: 'Export voice library',
+        fileName: 'voice-avatar-hub.json',
+        bytes: bytes,
+        allowedExtensions: const ['json'],
+      );
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Library exported.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not export the library: $e'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<void> _confirmImport(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder:
+          (context) => AlertDialog(
+            title: const Text('Replace this library?'),
+            content: const Text(
+              'Import replaces the avatars and clips on this device with the file you choose.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('Choose file'),
+              ),
+            ],
+          ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await _importLibrary(context);
+  }
+
+  Future<void> _importLibrary(BuildContext context) async {
+    final provider = Provider.of<AvatarProvider>(context, listen: false);
+    try {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      await provider.importLibraryJson(utf8.decode(bytes));
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Library imported.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not import the library: $e'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   // Build clear data option

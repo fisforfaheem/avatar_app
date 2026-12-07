@@ -1,21 +1,21 @@
 // Hey there! 👋 Welcome to the main entry point of our Voice Avatar Hub!
 // This is where the magic begins when you launch the app. ✨
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:audioplayers/audioplayers.dart';
-import 'package:path_provider/path_provider.dart';
-import 'dart:io' show Directory;
-import 'package:flutter/foundation.dart' show kIsWeb, kDebugMode;
+
+import 'config/theme_config.dart';
 import 'desktop_window.dart' if (dart.library.io) 'desktop_window_io.dart';
+import 'platform/file_store.dart';
+import 'providers/audio_routing_provider.dart';
 import 'providers/avatar_provider.dart';
 import 'providers/theme_provider.dart';
-import 'providers/audio_routing_provider.dart';
-import 'config/theme_config.dart';
-import 'screens/avatar_detail_screen.dart';
 import 'screens/add_avatar_screen.dart';
+import 'screens/avatar_detail_screen.dart';
+import 'screens/avatar_edit_screen.dart';
 import 'screens/avatars_screen.dart';
 import 'screens/home_screen.dart';
-import 'screens/avatar_edit_screen.dart';
 import 'screens/settings_screen.dart';
 
 // The main function - the very first thing that runs! 🚀
@@ -61,45 +61,17 @@ Future<void> main() async {
 // Keeps the `main` function tidy! ✨
 Future<void> _initializePlugins() async {
   try {
-    // We need path_provider to know where to store files on the device.
-    // Doesn't make sense on the web, so we skip it there.
     if (!kIsWeb) {
-      // Get the standard directory for app documents.
-      final appDocDir = await getApplicationDocumentsDirectory();
-      if (kDebugMode) {
-        // Little debug message to see where files are being stored. Handy! 📁
-        print('App documents directory: ${appDocDir.path}');
-      }
-
-      // We need a specific folder to store our audio files. Let's make sure it exists.
-      // On web, we don't use the file system for this, so we skip it.
-      if (!kIsWeb) {
-        final audioDir = Directory('${appDocDir.path}/audio_files');
-        if (!await audioDir.exists()) {
-          // If the folder isn't there, create it!
-          await audioDir.create(
-            recursive: true,
-          ); // `recursive: true` creates parent dirs if needed.
-        }
-      }
+      await ensureAppSubdir('audio_files');
     }
 
-    // Configure the audioplayers plugin.
-    // Setting the log level helps reduce noisy output in the console, especially some harmless errors.
-    AudioLogger.logLevel = AudioLogLevel.error; // Only show serious errors.
-
-    // Sometimes, initializing a dummy player helps ensure the audio system
-    // is fully ready, especially regarding platform threading. Bit of a quirk, but it works!
+    AudioLogger.logLevel = AudioLogLevel.error;
     final player = AudioPlayer();
-    await player
-        .dispose(); // We don't actually need this player, so get rid of it.
+    await player.dispose();
   } catch (e) {
-    // Uh oh, something went wrong during plugin initialization. 😱
-    // Let's log the error so we can investigate, but let the app try to continue anyway.
     if (kDebugMode) {
-      print('Error initializing plugins: $e');
+      debugPrint('Error initializing plugins: $e');
     }
-    // In a real production app, you might want more robust error handling here.
   }
 }
 
@@ -145,26 +117,35 @@ class MainApp extends StatelessWidget {
         if (settings.name?.startsWith('/edit-avatar/') ?? false) {
           // Extract the avatar ID.
           final avatarId = settings.name!.substring('/edit-avatar/'.length);
-          // We need the actual Avatar object to pass to the edit screen.
-          // Get the AvatarProvider (using `listen: false` because we only need it once here).
-          final avatarProvider = Provider.of<AvatarProvider>(
-            context,
-            listen:
-                false, // Important: Prevents unnecessary widget rebuilds here.
-          );
-          // Find the avatar in the provider's list using the ID.
-          final avatar = avatarProvider.avatars.firstWhere(
-            (a) => a.id == avatarId,
-            // If the avatar isn't found (e.g., bad URL), throw an error.
-            // In a real app, you might redirect to an error page.
-            orElse:
-                () =>
-                    throw Exception('Avatar not found for ID: $avatarId 🤷‍♂️'),
-          );
-
-          // Create and return the route for the AvatarEditScreen, passing the found avatar.
           return MaterialPageRoute(
-            builder: (context) => AvatarEditScreen(avatar: avatar),
+            builder: (context) {
+              final avatarProvider = Provider.of<AvatarProvider>(
+                context,
+                listen: false,
+              );
+              return FutureBuilder<void>(
+                future: avatarProvider.ready,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const Scaffold(
+                      body: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  final matches = avatarProvider.avatars.where(
+                    (avatar) => avatar.id == avatarId,
+                  );
+                  if (matches.isEmpty) {
+                    return Scaffold(
+                      appBar: AppBar(title: const Text('Avatar')),
+                      body: const Center(
+                        child: Text('That avatar is not in this library.'),
+                      ),
+                    );
+                  }
+                  return AvatarEditScreen(avatar: matches.first);
+                },
+              );
+            },
           );
         }
 

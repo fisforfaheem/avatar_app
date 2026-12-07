@@ -1,8 +1,10 @@
-import 'package:flutter/foundation.dart';
+import 'dart:async';
+
 import 'package:audioplayers/audioplayers.dart';
-import 'dart:io'; // Needed for Platform checks (like Platform.isWindows)
-import 'dart:async'; // Needed for Timer
-import '../utils/audio_routing_util.dart'; // Helper functions for audio checks
+import 'package:flutter/foundation.dart';
+
+import '../platform/is_windows.dart';
+import '../utils/audio_routing_util.dart';
 
 /// Manages the state related to audio output routing.
 ///
@@ -100,16 +102,13 @@ class AudioRoutingProvider extends ChangeNotifier {
     try {
       debugPrint('Starting audio routing test...');
       // --- Platform-Specific Checks (Currently Windows Only) ---
-      if (!kIsWeb && Platform.isWindows) {
-        // Perform the checks using our utility functions.
+      if (isWindowsDesktop) {
         detectedResult = await _checkAudioDevices();
         debugPrint('Windows audio device check result: $detectedResult');
       } else {
-        // On non-Windows platforms (or web), we assume routing is okay
-        // as we don't have a reliable way to check virtual cables etc.
-        debugPrint('Skipping detailed audio check on non-Windows platform.');
-        detectedResult = true;
-        _lastDetectedOutputDevice = "N/A (Non-Windows)";
+        debugPrint('Audio routing check is only available on Windows.');
+        detectedResult = false;
+        _lastDetectedOutputDevice = 'Windows only';
       }
 
       // --- Play Test Sound (Regardless of Platform) ---
@@ -148,14 +147,14 @@ class AudioRoutingProvider extends ChangeNotifier {
       // We use a very short, silent (or near-silent) MP3 file.
       // Set low volume just in case.
       await _testPlayer.setVolume(0.1);
-      // Play the sound from the app's assets.
       await _testPlayer.play(AssetSource('audio/routing_test.mp3'));
-
-      // Give it a moment to play.
-      // TODO: Ideally, use player state events instead of a fixed delay.
-      await Future.delayed(const Duration(milliseconds: 500));
-      // Stop playback explicitly.
-      await _testPlayer.stop();
+      try {
+        await _testPlayer.onPlayerComplete.first.timeout(
+          const Duration(seconds: 3),
+        );
+      } on TimeoutException {
+        await _testPlayer.stop();
+      }
     } catch (e) {
       // Log if the test sound couldn't play.
       debugPrint('Error playing test sound: $e 🔇');
@@ -167,7 +166,7 @@ class AudioRoutingProvider extends ChangeNotifier {
   /// Uses helper functions from `AudioRoutingUtil`.
   Future<bool> _checkAudioDevices() async {
     // This check is only designed for Windows.
-    if (!Platform.isWindows) return true;
+    if (!isWindowsDesktop) return false;
 
     try {
       // 1. Check if known virtual audio cable software seems to be installed.

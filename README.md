@@ -91,4 +91,4 @@ If you want to contribute, open an issue first or send a small PR. Bug fixes, cl
 
 ## License
 
-There is no license file in this repo yet. If I decide to keep the project public long term, I’ll add one.
+This project is licensed under the MIT License. See `LICENSE`.

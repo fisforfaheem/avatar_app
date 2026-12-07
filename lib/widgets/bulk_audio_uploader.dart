@@ -1,11 +1,10 @@
-import 'dart:io';
 import 'dart:async';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
+import 'dart:typed_data';
+
 import 'package:audioplayers/audioplayers.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:path/path.dart' as path;
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
 import '../models/avatar.dart';
 
 class BulkAudioUploader extends StatefulWidget {
@@ -24,7 +23,6 @@ class BulkAudioUploader extends StatefulWidget {
 
 class _BulkAudioUploaderState extends State<BulkAudioUploader> {
   List<PlatformFile> _selectedFiles = [];
-  List<String> _tempFilePaths = [];
   List<Map<String, dynamic>> _audioDetails = [];
   bool _isUploading = false;
   String? _errorMessage;
@@ -49,26 +47,9 @@ class _BulkAudioUploaderState extends State<BulkAudioUploader> {
     _isDisposed = true;
     _audioPlayer?.dispose();
     _audioPlayer = null;
-    _cleanupTempFiles();
     super.dispose();
   }
 
-  void _cleanupTempFiles() {
-    if (kIsWeb) return;
-    for (final tempPath in _tempFilePaths) {
-      try {
-        final file = File(tempPath);
-        if (file.existsSync()) {
-          file.deleteSync();
-        }
-      } catch (e) {
-        debugPrint('Error cleaning up temp file: $e');
-      }
-    }
-    _tempFilePaths = [];
-  }
-
-  // Safe setState that checks if the widget is still mounted
   void _safeSetState(VoidCallback fn) {
     if (!_isDisposed && mounted) {
       setState(fn);
@@ -83,18 +64,10 @@ class _BulkAudioUploaderState extends State<BulkAudioUploader> {
 
       final files = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['mp3', 'wav', 'ogg', 'm4a', 'mpeg'],
+        allowedExtensions: const ['mp3', 'wav', 'ogg', 'm4a', 'mpeg'],
       );
+      if (_isDisposed || files.isEmpty) return;
 
-      if (_isDisposed) return;
-
-      if (files.isEmpty) {
-        debugPrint('No files selected');
-        return;
-      }
-
-      // Clear previous selections
-      _cleanupTempFiles();
       _safeSetState(() {
         _selectedFiles = [];
         _audioDetails = [];
@@ -103,139 +76,67 @@ class _BulkAudioUploaderState extends State<BulkAudioUploader> {
         _isProcessing = true;
       });
 
-      // Create temporary directory for native platforms
-      final tempDir = kIsWeb ? null : await getTemporaryDirectory();
-
-      // Process each file
       for (final file in files) {
         if (_isDisposed) return;
-        // Verify file size (limit to 10MB)
-        final fileSize = file.lengthSync() ?? await file.length();
-        if (fileSize != null && fileSize > 10 * 1024 * 1024) {
-          _safeSetState(() {
-            _processedCount++;
-          });
-          continue; // Skip this file
+        final knownLength = file.lengthSync();
+        if (knownLength != null && knownLength > 10 * 1024 * 1024) {
+          _safeSetState(() => _processedCount++);
+          continue;
         }
-
-        Uint8List? fileBytes;
-        String? tempFilePath;
-
-        if (kIsWeb) {
-          fileBytes = await file.readAsBytes();
-          if (fileBytes.length > 10 * 1024 * 1024) {
-            _safeSetState(() => _processedCount++);
-            continue;
-          }
-        } else {
-          // Create a temporary file on native
-          if (tempDir == null) continue; // Should not happen on native
-          final tempFile = File(
-            path.join(
-              tempDir.path,
-              'temp_${DateTime.now().millisecondsSinceEpoch}_${file.name}',
-            ),
-          );
-
-          // Write the file data
-          final sourcePath = file.path;
-          if (sourcePath != null) {
-            await File(sourcePath).copy(tempFile.path);
-          } else {
-            final bytes = await file.readAsBytes();
-            if (bytes.length > 10 * 1024 * 1024) {
-              _safeSetState(() => _processedCount++);
-              continue;
-            }
-            await tempFile.writeAsBytes(bytes);
-          }
-          fileBytes = await tempFile.readAsBytes();
-          if (fileBytes.length > 10 * 1024 * 1024) {
-            try {
-              if (tempFile.existsSync()) tempFile.deleteSync();
-            } catch (e) {
-              debugPrint('Error cleaning up oversized temp file: $e');
-            }
-            _safeSetState(() => _processedCount++);
-            continue;
-          }
-
-          if (_isDisposed) {
-            try {
-              if (tempFile.existsSync()) tempFile.deleteSync();
-            } catch (e) {
-              debugPrint('Error cleaning up temp file: $e');
-            }
-            return;
-          }
-          tempFilePath = tempFile.path;
-          _tempFilePaths.add(tempFilePath);
-        }
-
-        // Get audio duration
+        final Uint8List fileBytes;
         try {
-          if (_audioPlayer == null) _initAudioPlayer();
+          fileBytes = await file.readAsBytes();
+        } catch (e) {
+          debugPrint('Error reading audio: $e');
+          _safeSetState(() => _processedCount++);
+          continue;
+        }
+        if (fileBytes.length > 10 * 1024 * 1024) {
+          _safeSetState(() => _processedCount++);
+          continue;
+        }
+
+        try {
+          _audioPlayer ??= AudioPlayer();
           await _audioPlayer?.stop();
+          await _audioPlayer?.setSource(BytesSource(fileBytes));
 
-          if (kIsWeb) {
-            await _audioPlayer?.setSource(BytesSource(fileBytes));
-          } else {
-            await _audioPlayer?.setSource(DeviceFileSource(tempFilePath!));
-          }
-
-          // A more robust way to get duration
           final completer = Completer<Duration>();
-          final sub = _audioPlayer?.onDurationChanged.listen((d) {
-            if (d > Duration.zero && !completer.isCompleted) {
-              completer.complete(d);
+          final subscription = _audioPlayer?.onDurationChanged.listen((
+            duration,
+          ) {
+            if (duration > Duration.zero && !completer.isCompleted) {
+              completer.complete(duration);
             }
           });
-
-          // Wait for duration with a timeout
           final duration = await completer.future.timeout(
             const Duration(seconds: 2),
-            onTimeout:
-                () =>
-                    _audioPlayer?.getDuration().then(
-                      (d) => d ?? Duration.zero,
-                    ) ??
-                    Future.value(Duration.zero),
+            onTimeout: () async {
+              return await _audioPlayer?.getDuration() ?? Duration.zero;
+            },
           );
-          sub?.cancel();
-
+          await subscription?.cancel();
           if (_isDisposed) return;
 
-          if (duration == Duration.zero) {
-            _safeSetState(() {
-              _processedCount++;
-            });
-            continue; // Skip this file
+          if (duration == Duration.zero || duration.inMinutes > 5) {
+            _safeSetState(() => _processedCount++);
+            continue;
           }
 
-          // Limit duration to 5 minutes
-          if (duration.inMinutes > 5) {
-            _safeSetState(() {
-              _processedCount++;
-            });
-            continue; // Skip this file
-          }
-
-          // Add to selected files and details
           _safeSetState(() {
             _selectedFiles.add(file);
             _audioDetails.add({
               'file': file,
-              'bytes': fileBytes, // Pass bytes for both platforms
+              'bytes': fileBytes,
               'duration': duration,
               'name': _generateNameFromFilename(file.name),
+              'originalName': file.name,
             });
             _processedCount++;
           });
         } catch (e) {
           debugPrint('Error loading audio: $e');
-          _safeSetState(() {
-            _processedCount++;
-          });
+          _safeSetState(() => _processedCount++);
         }
       }
 
@@ -252,7 +153,6 @@ class _BulkAudioUploaderState extends State<BulkAudioUploader> {
       }
     }
   }
-
   String _generateNameFromFilename(String filename) {
     // Remove extension
     final nameWithoutExt = filename.split('.').first;
@@ -294,10 +194,9 @@ class _BulkAudioUploaderState extends State<BulkAudioUploader> {
 
         final voice = Voice(
           name: name,
-          audioUrl:
-              'placeholder', // Will be replaced by the provider after saving
+          audioUrl: detail['originalName'] as String? ?? '$name.mp3',
           duration: duration,
-          audioBytes: bytes, // Pass the bytes to be saved
+          audioBytes: bytes,
         );
         voicesToUpload.add(voice);
       }
@@ -309,7 +208,6 @@ class _BulkAudioUploaderState extends State<BulkAudioUploader> {
         _isUploading = false;
         _selectedFiles.clear();
         _audioDetails.clear();
-        _cleanupTempFiles();
       });
     } catch (e) {
       debugPrint('Error during bulk upload submission: $e');
@@ -328,23 +226,14 @@ class _BulkAudioUploaderState extends State<BulkAudioUploader> {
       _audioDetails = [];
       _errorMessage = null;
     });
-    _cleanupTempFiles();
   }
 
   void _removeAudio(int index) {
     _safeSetState(() {
-      final tempPath = _audioDetails[index]['tempPath'] as String;
-      try {
-        final file = File(tempPath);
-        if (file.existsSync()) {
-          file.deleteSync();
-        }
-        _tempFilePaths.remove(tempPath);
-      } catch (e) {
-        debugPrint('Error removing temp file: $e');
-      }
-
       _audioDetails.removeAt(index);
+      if (index < _selectedFiles.length) {
+        _selectedFiles.removeAt(index);
+      }
     });
   }
 

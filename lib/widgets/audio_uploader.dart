@@ -1,13 +1,13 @@
-import 'dart:io';
 import 'dart:async';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
+import 'dart:typed_data';
+
 import 'package:audioplayers/audioplayers.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:path/path.dart' as path;
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../providers/avatar_provider.dart';
+import '../utils/audio_file_name.dart';
 
 class AudioUploader extends StatefulWidget {
   final Function(String name, String audioPath, Duration duration) onUpload;
@@ -26,7 +26,6 @@ class _AudioUploaderState extends State<AudioUploader> {
   AudioPlayer? _audioPlayer;
   Duration _duration = Duration.zero;
   String? _errorMessage;
-  String? _tempFilePath;
   StreamSubscription? _durationSubscription;
   bool _isDisposed = false;
 
@@ -60,26 +59,9 @@ class _AudioUploaderState extends State<AudioUploader> {
     _durationSubscription = null;
     _audioPlayer?.dispose();
     _audioPlayer = null;
-    _cleanupTempFile();
     super.dispose();
   }
 
-  void _cleanupTempFile() {
-    if (kIsWeb) return; // No temp files on web
-    if (_tempFilePath != null) {
-      try {
-        final file = File(_tempFilePath!);
-        if (file.existsSync()) {
-          file.deleteSync();
-        }
-        _tempFilePath = null;
-      } catch (e) {
-        debugPrint('Error cleaning up temp file: $e');
-      }
-    }
-  }
-
-  // Safe setState that checks if the widget is still mounted
   void _safeSetState(VoidCallback fn) {
     if (!_isDisposed && mounted) {
       setState(fn);
@@ -97,85 +79,55 @@ class _AudioUploaderState extends State<AudioUploader> {
 
       final file = await FilePicker.pickFile(
         type: FileType.custom,
-        allowedExtensions: ['mp3', 'wav', 'ogg', 'm4a', 'mpeg'],
+        allowedExtensions: const ['mp3', 'wav', 'ogg', 'm4a', 'mpeg'],
       );
+      if (_isDisposed || file == null) return;
 
-      if (_isDisposed) return;
-
-      if (file == null) {
-        debugPrint('No file selected');
-        return;
-      }
-
-      // Verify file size (limit to 10MB)
-      final fileSize = file.lengthSync() ?? await file.length();
-      if (fileSize != null && fileSize > 10 * 1024 * 1024) {
+      final knownLength = file.lengthSync();
+      if (knownLength != null && knownLength > 10 * 1024 * 1024) {
         _safeSetState(() {
           _errorMessage = 'File size must be less than 10MB';
         });
         return;
       }
 
-      if (kIsWeb) {
-        _selectedFileBytes = await file.readAsBytes();
-      } else {
-        // Create a temporary file for native
-        final tempDir = await getTemporaryDirectory();
-        final tempFile = File(
-          path.join(
-            tempDir.path,
-            'temp_${DateTime.now().millisecondsSinceEpoch}_${file.name}',
-          ),
-        );
-
-        // Write the file data
-        final sourcePath = file.path;
-        if (sourcePath != null) {
-          await File(sourcePath).copy(tempFile.path);
-        } else {
-          await tempFile.writeAsBytes(await file.readAsBytes());
-        }
-
-        _cleanupTempFile(); // Clean up previous temp file
-        _tempFilePath = tempFile.path;
-      }
-
-      if (_isDisposed) {
-        if (!kIsWeb) _cleanupTempFile();
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 10 * 1024 * 1024) {
+        _safeSetState(() {
+          _errorMessage = 'File size must be less than 10MB';
+        });
         return;
       }
+      _selectedFileBytes = bytes;
 
+      if (_isDisposed) return;
       _safeSetState(() {
         _selectedFile = file;
       });
 
-      // Get audio duration
       try {
-        if (_audioPlayer == null) {
-          _initAudioPlayer();
-        }
-
+        _audioPlayer ??= AudioPlayer();
+        if (_durationSubscription == null) _setupAudioPlayer();
         await _audioPlayer?.stop();
+        await _audioPlayer?.setSource(BytesSource(bytes));
 
-        if (kIsWeb) {
-          if (_selectedFileBytes == null) {
-            throw Exception('File bytes not available for web playback.');
+        final completer = Completer<Duration>();
+        final subscription = _audioPlayer?.onDurationChanged.listen((
+          duration,
+        ) {
+          if (duration > Duration.zero && !completer.isCompleted) {
+            completer.complete(duration);
           }
-          await _audioPlayer?.setSource(BytesSource(_selectedFileBytes!));
-        } else {
-          if (_tempFilePath == null) {
-            throw Exception(
-              'Temporary file path not available for native playback.',
-            );
-          }
-          await _audioPlayer?.setSource(DeviceFileSource(_tempFilePath!));
-        }
-
-        // Wait for duration to be set via listener
-        // This might need a more robust solution than a fixed delay.
-        await Future.delayed(const Duration(milliseconds: 500));
-
+        });
+        final duration = await completer.future.timeout(
+          const Duration(seconds: 2),
+          onTimeout: () async {
+            return await _audioPlayer?.getDuration() ?? Duration.zero;
+          },
+        );
+        await subscription?.cancel();
         if (_isDisposed) return;
+        _duration = duration;
 
         if (_duration == Duration.zero) {
           _safeSetState(() {
@@ -187,7 +139,6 @@ class _AudioUploaderState extends State<AudioUploader> {
           return;
         }
 
-        // Limit duration to 5 minutes
         if (_duration.inMinutes > 5) {
           _safeSetState(() {
             _errorMessage = 'Audio must be shorter than 5 minutes';
@@ -196,6 +147,7 @@ class _AudioUploaderState extends State<AudioUploader> {
           });
           return;
         }
+        _safeSetState(() {});
       } catch (e) {
         debugPrint('Error loading audio: $e');
         if (!_isDisposed) {
@@ -248,39 +200,21 @@ class _AudioUploaderState extends State<AudioUploader> {
         listen: false,
       );
 
-      // Generate unique filename
-      final fileName =
-          '${DateTime.now().millisecondsSinceEpoch}_${_selectedFile!.name}';
-
-      // Get file bytes
-      Uint8List fileBytes;
-      if (kIsWeb) {
-        if (_selectedFileBytes == null) {
-          throw Exception('No file bytes available for web upload.');
-        }
-        fileBytes = _selectedFileBytes!;
-      } else {
-        if (_tempFilePath == null) {
-          throw Exception('No temp file path available for native upload.');
-        }
-        fileBytes = await File(_tempFilePath!).readAsBytes();
+      final selected = _selectedFile;
+      final fileBytes = _selectedFileBytes;
+      if (selected == null || fileBytes == null) {
+        throw Exception('No file bytes available for upload.');
       }
-
-      // Save the file using the AvatarProvider's storage service
+      final fileName = audioStorageFileName(
+        displayName: selected.name,
+        originalFileName: selected.name,
+      );
       final savedFilePath = await avatarProvider.saveAudioFile(
         fileName,
         fileBytes,
       );
 
       if (_isDisposed) return;
-
-      if (savedFilePath == null) {
-        _safeSetState(() {
-          _errorMessage = 'Error saving file. Please try again.';
-          _isUploading = false;
-        });
-        return;
-      }
 
       // If successful, trigger the callback and reset the state
       if (!_isDisposed && mounted) {

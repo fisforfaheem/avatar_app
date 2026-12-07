@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
+import '../platform/is_windows.dart';
 import '../providers/audio_routing_provider.dart';
-import 'dart:io';
 
 class AudioRoutingStatus extends StatelessWidget {
   const AudioRoutingStatus({super.key});
@@ -9,7 +10,7 @@ class AudioRoutingStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Only show on Windows platforms
-    if (!Platform.isWindows) return const SizedBox.shrink();
+    if (!isWindowsDesktop) return const SizedBox.shrink();
 
     final routingProvider = Provider.of<AudioRoutingProvider>(context);
 

@@ -35,8 +35,8 @@ flutter:
 
 msix_config:
   display_name: Voice Avatar Hub
-  publisher_display_name: Your Company Name
-  identity_name: com.yourcompany.voiceavatarhub
+  publisher_display_name: Voice Avatar Hub
+  identity_name: com.voiceavatarhub.app
   msix_version: 1.0.0.0
   logo_path: assets/app_icons/app_icon_256.png
   capabilities: internetClient
@@ -44,10 +44,3 @@ msix_config:
   architecture: x64
   store: false
   execution_alias: VoiceAvatarHub
-  app_installer:
-    publish_folder_path: C:\MSIX\
-    hours_between_update_checks: 0
-    automatic_background_task: false
-    update_blocks_activation: false
-    show_prompt: true
-    force_update_from_any_version: false

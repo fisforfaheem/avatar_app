@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:path_provider/path_provider.dart';
-import 'dart:io' show Platform, Directory;
+import 'dart:io' show Directory;
 import 'package:flutter/foundation.dart' show kIsWeb, kDebugMode;
-import 'package:window_manager/legacy.dart';
+import 'desktop_window.dart' if (dart.library.io) 'desktop_window_io.dart';
 import 'providers/avatar_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/audio_routing_provider.dart';
@@ -23,35 +23,9 @@ Future<void> main() async {
   // Flutter needs its engine initialized before we can do much. Think of it like warming up the car. 🚗
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Setting up the window for desktop users (Windows, Mac, Linux). We don't need this for web.
-  // This makes sure the app window looks and behaves nicely on a computer.
-  if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
-    // Make sure the window manager is ready to go.
-    await windowManager.ensureInitialized();
-
-    // Define how our app window should look and feel.
-    // Size, centering, title, minimum size - all the good stuff!
-    WindowOptions windowOptions = const WindowOptions(
-      size: Size(1280, 720), // Default size when the app opens.
-      center: true, // Start the window in the center of the screen.
-      backgroundColor:
-          Colors.transparent, // Allows for cool transparency effects if needed.
-      skipTaskbar: false, // Show the app in the taskbar/dock.
-      titleBarStyle: TitleBarStyle.normal, // Use the standard OS title bar.
-      title: "Voice Avatar Hub", // The name displayed in the window title.
-      minimumSize: Size(
-        800,
-        600,
-      ), // Smallest size the user can resize the window to.
-    );
-
-    // Wait until the window is actually ready to be shown, then show and focus it.
-    // This prevents a jarring flash of an unstyled window. ✨
-    await windowManager.waitUntilReadyToShow(windowOptions, () async {
-      await windowManager.show();
-      await windowManager.focus();
-    });
-  }
+  // Desktop only. The web build uses an empty stub so window_manager's
+  // dart:ffi code is not compiled for the browser.
+  await configureDesktopWindow();
 
   // --- Quick Note for Developers ---
   // If you see strange "Failed to update ui::AXTree" errors in your console,

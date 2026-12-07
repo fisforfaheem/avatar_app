@@ -81,16 +81,14 @@ class _BulkAudioUploaderState extends State<BulkAudioUploader> {
         _errorMessage = null;
       });
 
-      final result = await FilePicker.platform.pickFiles(
+      final files = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowMultiple: true,
         allowedExtensions: ['mp3', 'wav', 'ogg', 'm4a', 'mpeg'],
-        withData: true,
       );
 
       if (_isDisposed) return;
 
-      if (result == null || result.files.isEmpty) {
+      if (files.isEmpty) {
         debugPrint('No files selected');
         return;
       }
@@ -101,7 +99,7 @@ class _BulkAudioUploaderState extends State<BulkAudioUploader> {
         _selectedFiles = [];
         _audioDetails = [];
         _processedCount = 0;
-        _totalCount = result.files.length;
+        _totalCount = files.length;
         _isProcessing = true;
       });
 
@@ -109,10 +107,11 @@ class _BulkAudioUploaderState extends State<BulkAudioUploader> {
       final tempDir = kIsWeb ? null : await getTemporaryDirectory();
 
       // Process each file
-      for (final file in result.files) {
+      for (final file in files) {
         if (_isDisposed) return;
         // Verify file size (limit to 10MB)
-        if (file.size > 10 * 1024 * 1024) {
+        final fileSize = file.lengthSync() ?? await file.length();
+        if (fileSize != null && fileSize > 10 * 1024 * 1024) {
           _safeSetState(() {
             _processedCount++;
           });
@@ -123,8 +122,8 @@ class _BulkAudioUploaderState extends State<BulkAudioUploader> {
         String? tempFilePath;
 
         if (kIsWeb) {
-          fileBytes = file.bytes;
-          if (fileBytes == null) {
+          fileBytes = await file.readAsBytes();
+          if (fileBytes.length > 10 * 1024 * 1024) {
             _safeSetState(() => _processedCount++);
             continue;
           }
@@ -139,15 +138,27 @@ class _BulkAudioUploaderState extends State<BulkAudioUploader> {
           );
 
           // Write the file data
-          if (file.bytes != null) {
-            await tempFile.writeAsBytes(file.bytes!);
-          } else if (file.path != null) {
-            await File(file.path!).copy(tempFile.path);
+          final sourcePath = file.path;
+          if (sourcePath != null) {
+            await File(sourcePath).copy(tempFile.path);
           } else {
-            _safeSetState(() => _processedCount++);
-            continue; // Skip if no data
+            final bytes = await file.readAsBytes();
+            if (bytes.length > 10 * 1024 * 1024) {
+              _safeSetState(() => _processedCount++);
+              continue;
+            }
+            await tempFile.writeAsBytes(bytes);
           }
           fileBytes = await tempFile.readAsBytes();
+          if (fileBytes.length > 10 * 1024 * 1024) {
+            try {
+              if (tempFile.existsSync()) tempFile.deleteSync();
+            } catch (e) {
+              debugPrint('Error cleaning up oversized temp file: $e');
+            }
+            _safeSetState(() => _processedCount++);
+            continue;
+          }
 
           if (_isDisposed) {
             try {
@@ -529,7 +540,7 @@ class _BulkAudioUploaderState extends State<BulkAudioUploader> {
                                 (value) => _updateAudioName(index, value),
                           ),
                           subtitle: Text(
-                            '${(file.size / 1024).toStringAsFixed(1)} KB • ${duration.inMinutes}:${(duration.inSeconds % 60).toString().padLeft(2, '0')}',
+                            '${_pickedFileSizeLabel(file)} • ${duration.inMinutes}:${(duration.inSeconds % 60).toString().padLeft(2, '0')}',
                             style: TextStyle(
                               fontSize: 12,
                               color: Colors.black54,
@@ -653,4 +664,10 @@ class _BulkAudioUploaderState extends State<BulkAudioUploader> {
       ),
     );
   }
+}
+
+String _pickedFileSizeLabel(PlatformFile file) {
+  final bytes = file.lengthSync();
+  if (bytes == null) return 'Unknown size';
+  return '${(bytes / 1024).toStringAsFixed(1)} KB';
 }

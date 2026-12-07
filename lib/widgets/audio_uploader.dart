@@ -95,24 +95,21 @@ class _AudioUploaderState extends State<AudioUploader> {
         _duration = Duration.zero;
       });
 
-      final result = await FilePicker.platform.pickFiles(
+      final file = await FilePicker.pickFile(
         type: FileType.custom,
-        allowMultiple: false,
         allowedExtensions: ['mp3', 'wav', 'ogg', 'm4a', 'mpeg'],
-        withData: true,
       );
 
       if (_isDisposed) return;
 
-      if (result == null || result.files.isEmpty) {
+      if (file == null) {
         debugPrint('No file selected');
         return;
       }
 
-      final file = result.files.first;
-
       // Verify file size (limit to 10MB)
-      if (file.size > 10 * 1024 * 1024) {
+      final fileSize = file.lengthSync() ?? await file.length();
+      if (fileSize != null && fileSize > 10 * 1024 * 1024) {
         _safeSetState(() {
           _errorMessage = 'File size must be less than 10MB';
         });
@@ -120,7 +117,7 @@ class _AudioUploaderState extends State<AudioUploader> {
       }
 
       if (kIsWeb) {
-        _selectedFileBytes = file.bytes;
+        _selectedFileBytes = await file.readAsBytes();
       } else {
         // Create a temporary file for native
         final tempDir = await getTemporaryDirectory();
@@ -132,12 +129,11 @@ class _AudioUploaderState extends State<AudioUploader> {
         );
 
         // Write the file data
-        if (file.bytes != null) {
-          await tempFile.writeAsBytes(file.bytes!);
-        } else if (file.path != null) {
-          await File(file.path!).copy(tempFile.path);
+        final sourcePath = file.path;
+        if (sourcePath != null) {
+          await File(sourcePath).copy(tempFile.path);
         } else {
-          throw Exception('No file data available for native platform');
+          await tempFile.writeAsBytes(await file.readAsBytes());
         }
 
         _cleanupTempFile(); // Clean up previous temp file
@@ -555,7 +551,7 @@ class _AudioUploaderState extends State<AudioUploader> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         Text(
-                          '${(_selectedFile!.size / 1024).toStringAsFixed(1)} KB • ${_duration.inMinutes}:${(_duration.inSeconds % 60).toString().padLeft(2, '0')}',
+                          '${_pickedFileSizeLabel(_selectedFile!)} • ${_duration.inMinutes}:${(_duration.inSeconds % 60).toString().padLeft(2, '0')}',
                           style: TextStyle(
                             fontSize: isMobile ? 11 : 12,
                             color: theme.colorScheme.onSurfaceVariant,
@@ -692,4 +688,10 @@ class _AudioUploaderState extends State<AudioUploader> {
       ),
     );
   }
+}
+
+String _pickedFileSizeLabel(PlatformFile file) {
+  final bytes = file.lengthSync();
+  if (bytes == null) return 'Unknown size';
+  return '${(bytes / 1024).toStringAsFixed(1)} KB';
 }

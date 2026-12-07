@@ -6,7 +6,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:io' show Platform, Directory;
 import 'package:flutter/foundation.dart' show kIsWeb, kDebugMode;
-import 'package:window_manager/window_manager.dart';
+import 'package:window_manager/legacy.dart';
 import 'providers/avatar_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/audio_routing_provider.dart';

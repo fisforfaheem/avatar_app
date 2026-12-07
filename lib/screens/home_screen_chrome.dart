@@ -44,30 +44,15 @@ class _ShortcutRowState extends State<_ShortcutRow> {
               duration: const Duration(milliseconds: 200),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color:
-                    widget.isDarkMode
-                        ? theme.colorScheme.surfaceContainerHighest
-                        : _isHovering
-                        ? theme.colorScheme.primaryContainer.withAlpha(32)
-                        : Colors.grey.shade200,
+                color: theme.colorScheme.surface,
                 borderRadius: BorderRadius.circular(4),
-                border: Border.all(
-                  color:
-                      widget.isDarkMode
-                          ? _isHovering
-                              ? theme.colorScheme.primary.withAlpha(80)
-                              : theme.colorScheme.outline
-                          : _isHovering
-                          ? theme.colorScheme.primary.withAlpha(32)
-                          : Colors.grey.shade300,
-                  width: _isHovering ? 1.5 : 1.0,
-                ),
+                border: Border.all(color: theme.colorScheme.outline),
               ),
               child: Text(
                 widget.shortcut,
                 style: TextStyle(
-                  fontFamily: 'monospace',
-                  fontWeight: _isHovering ? FontWeight.w700 : FontWeight.w600,
+                  fontFamily: AppTheme.monoFontFamily,
+                  fontWeight: FontWeight.w500,
                   color:
                       _isHovering
                           ? theme.colorScheme.primary
@@ -472,13 +457,19 @@ class _AnimatedIconButtonState extends State<_AnimatedIconButton> {
       child: Tooltip(
         message: widget.tooltip,
         child: IconButton(
+          style: IconButton.styleFrom(
+            minimumSize: Size(isMobile ? 44 : 40, isMobile ? 44 : 40),
+            fixedSize: Size(isMobile ? 44 : 40, isMobile ? 44 : 40),
+            padding: EdgeInsets.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
           icon: TweenAnimationBuilder<double>(
             tween: Tween<double>(
               begin: 0,
               end: _isHovering && !widget.isDisabled ? 1.0 : 0.0,
             ),
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutBack,
+            duration: AppTheme.motionDuration,
+            curve: AppTheme.motionCurve,
             builder: (context, value, child) {
               Widget iconWidget =
                   widget.useAnimatedSwitcher
@@ -521,9 +512,7 @@ class _AnimatedIconButtonState extends State<_AnimatedIconButton> {
                       );
 
               if (widget.useContainer) {
-                return Transform.scale(
-                  scale: 1.0 + (value * 0.15),
-                  child: Container(
+                return Container(
                     padding: EdgeInsets.all(widget.size * 0.3),
                     decoration: BoxDecoration(
                       color:
@@ -534,23 +523,19 @@ class _AnimatedIconButtonState extends State<_AnimatedIconButton> {
                       shape: BoxShape.circle,
                     ),
                     child: iconWidget,
-                  ),
-                );
+                  );
               } else {
-                return Transform.scale(
-                  scale: 1.0 + (value * 0.2),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    decoration: BoxDecoration(
-                      color:
-                          _isHovering && !widget.isDisabled
-                              ? widget.hoverColor.withAlpha(20)
-                              : Colors.transparent,
-                      shape: BoxShape.circle,
-                    ),
-                    padding: const EdgeInsets.all(4),
-                    child: iconWidget,
+                return AnimatedContainer(
+                  duration: AppTheme.motionDuration,
+                  decoration: BoxDecoration(
+                    color:
+                        _isHovering && !widget.isDisabled
+                            ? widget.hoverColor.withAlpha(20)
+                            : Colors.transparent,
+                    shape: BoxShape.circle,
                   ),
+                  padding: const EdgeInsets.all(4),
+                  child: iconWidget,
                 );
               }
             },

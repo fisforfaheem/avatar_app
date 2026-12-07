@@ -93,9 +93,14 @@ class MainApp extends StatelessWidget {
       // The title of the application (often used by the OS).
       title: 'Voice Avatar Hub',
       // Define the light theme (from our config file).
-      theme: AppTheme.lightTheme,
-      // Define the dark theme (from our config file).
-      darkTheme: AppTheme.darkTheme,
+      theme:
+          themeProvider.look == AppLook.original
+              ? AppTheme.originalLightTheme
+              : AppTheme.lightTheme,
+      darkTheme:
+          themeProvider.look == AppLook.original
+              ? AppTheme.originalDarkTheme
+              : AppTheme.darkTheme,
       // Tell MaterialApp which theme mode to use based on the ThemeProvider's state.
       themeMode: themeProvider.themeMode,
 

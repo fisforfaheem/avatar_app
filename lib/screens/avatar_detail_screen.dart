@@ -1,3 +1,5 @@
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -5,10 +7,12 @@ import '../config/theme_config.dart';
 import '../models/avatar.dart';
 import '../providers/avatar_provider.dart';
 import '../screens/avatar_edit_screen.dart';
+import '../services/storage_service.dart';
+import '../utils/clip_transport.dart';
 import '../widgets/audio_uploader.dart';
 import '../widgets/bulk_audio_uploader.dart';
 import '../widgets/clip_pad.dart';
-import '../widgets/persona_mark.dart';
+import '../widgets/persona_editor.dart';
 
 class AvatarDetailScreen extends StatelessWidget {
   final String avatarId;
@@ -47,6 +51,11 @@ class AvatarDetailScreen extends StatelessWidget {
             foregroundColor: theme.colorScheme.onSurface,
             leading: IconButton(
               icon: const Icon(Icons.arrow_back),
+              tooltip: 'Back',
+              constraints: BoxConstraints(
+                minWidth: isMobile ? 44 : 40,
+                minHeight: isMobile ? 44 : 40,
+              ),
               onPressed: () => Navigator.of(context).pop(),
             ),
             actions: [
@@ -54,6 +63,10 @@ class AvatarDetailScreen extends StatelessWidget {
                 icon: const Icon(Icons.edit_outlined),
                 onPressed: () => _showEditDialog(context, avatar),
                 tooltip: 'Edit avatar',
+                constraints: BoxConstraints(
+                  minWidth: isMobile ? 44 : 40,
+                  minHeight: isMobile ? 44 : 40,
+                ),
               ),
               IconButton(
                 icon: Icon(
@@ -62,6 +75,10 @@ class AvatarDetailScreen extends StatelessWidget {
                 ),
                 onPressed: () => _showDeleteDialog(context, avatar),
                 tooltip: 'Delete avatar',
+                constraints: BoxConstraints(
+                  minWidth: isMobile ? 44 : 40,
+                  minHeight: isMobile ? 44 : 40,
+                ),
               ),
               const SizedBox(width: 8),
             ],
@@ -72,107 +89,32 @@ class AvatarDetailScreen extends StatelessWidget {
               vertical: 16,
             ),
             children: [
-              // Quiet persona header — mark + bar, no glow
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(color: theme.colorScheme.outline),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 3,
-                      height: 40,
-                      margin: const EdgeInsets.only(right: 12),
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                    PersonaMark(
-                      color: color,
-                      icon: avatar.icon,
-                      imagePath: avatar.imagePath,
-                      name: avatar.name,
-                      size: 40,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            avatar.name,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              letterSpacing: 0,
-                            ),
-                          ),
-                          Text(
-                            '${avatar.voices.length} ${avatar.voices.length == 1 ? 'clip' : 'clips'}',
-                            style: theme.textTheme.labelMedium,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+              BoardPersonaRow(
+                color: color,
+                icon: avatar.icon,
+                imagePath: avatar.imagePath,
+                name: avatar.name,
+                subtitle:
+                    '${avatar.voices.length} ${avatar.voices.length == 1 ? 'clip' : 'clips'}',
               ),
               SizedBox(height: isDesktop ? 28 : 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Voices',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      letterSpacing: 0,
-                    ),
-                  ),
-                  if (avatar.voices.isNotEmpty)
-                    FilledButton.icon(
-                      icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Add voice'),
-                      onPressed:
-                          () => _showAddVoiceBottomSheet(
-                            context,
-                            avatarProvider,
-                            avatarId,
-                          ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
               if (avatar.voices.isEmpty)
                 Padding(
-                  padding: EdgeInsets.symmetric(
-                    vertical: isDesktop ? 48.0 : 32.0,
-                  ),
+                  padding: EdgeInsets.only(top: isDesktop ? 12 : 4),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        Icons.music_note_outlined,
-                        size: 48,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
+                      Text('No clips yet.', style: theme.textTheme.bodyMedium),
                       const SizedBox(height: 16),
-                      Text(
-                        'No voices yet',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          letterSpacing: 0,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Add your first voice sample below',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
                       FilledButton.icon(
-                        icon: const Icon(Icons.upload_file, size: 18),
-                        label: const Text('Upload your first voice'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: Size(
+                            isMobile ? double.infinity : 0,
+                            isMobile ? 48 : 44,
+                          ),
+                        ),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('Add voice'),
                         onPressed:
                             () => _showAddVoiceBottomSheet(
                               context,
@@ -183,45 +125,56 @@ class AvatarDetailScreen extends StatelessWidget {
                     ],
                   ),
                 )
-              else
-                ...avatar.voices.map(
-                  (voice) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: ClipPad(
-                      name: voice.name,
-                      duration: voice.duration,
-                      personaColor: color,
-                      personaColorName: avatar.color,
-                      onTap: () => _playVoice(context, voice.audioUrl),
-                      trailing: IconButton(
-                        icon: Icon(
-                          Icons.delete_outline,
-                          size: 18,
-                          color: theme.colorScheme.error,
-                        ),
-                        tooltip: 'Delete voice',
-                        onPressed:
-                            () =>
-                                _showDeleteVoiceDialog(context, avatar, voice),
-                        visualDensity: VisualDensity.compact,
-                      ),
+              else ...[
+                if (isMobile)
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(double.infinity, 48),
                     ),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Add voice'),
+                    onPressed:
+                        () => _showAddVoiceBottomSheet(
+                          context,
+                          avatarProvider,
+                          avatarId,
+                        ),
+                  )
+                else
+                  Row(
+                    children: [
+                      Text('Voices', style: theme.textTheme.titleMedium),
+                      const Spacer(),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 40),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('Add voice'),
+                        onPressed:
+                            () => _showAddVoiceBottomSheet(
+                              context,
+                              avatarProvider,
+                              avatarId,
+                            ),
+                      ),
+                    ],
                   ),
+                const SizedBox(height: 16),
+                _DetailPads(
+                  voices: avatar.voices,
+                  color: color,
+                  colorName: avatar.color,
+                  isMobile: isMobile,
+                  wide: screenSize.width >= 1000,
+                  onDelete:
+                      (voice) =>
+                          _showDeleteVoiceDialog(context, avatar, voice),
                 ),
+              ],
             ],
           ),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed:
-                () =>
-                    _showAddVoiceBottomSheet(context, avatarProvider, avatarId),
-            tooltip: 'Add voice',
-            backgroundColor: theme.colorScheme.primary,
-            foregroundColor: theme.colorScheme.onPrimary,
-            elevation: 0,
-            icon: const Icon(Icons.add),
-            label: const Text('Add voice'),
-          ),
-          floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
         );
       },
     );
@@ -533,10 +486,6 @@ class AvatarDetailScreen extends StatelessWidget {
     }
   }
 
-  void _playVoice(BuildContext context, String audioUrl) {
-    // Playback is handled from the home board; detail keeps the same hook.
-  }
-
   Future<void> _showDeleteAllVoicesDialog(
     BuildContext context,
     Avatar avatar,
@@ -588,5 +537,160 @@ class AvatarDetailScreen extends StatelessWidget {
         );
       }
     }
+  }
+}
+
+class _DetailPads extends StatefulWidget {
+  final List<Voice> voices;
+  final Color color;
+  final String colorName;
+  final bool isMobile;
+  final bool wide;
+  final ValueChanged<Voice> onDelete;
+
+  const _DetailPads({
+    required this.voices,
+    required this.color,
+    required this.colorName,
+    required this.isMobile,
+    required this.wide,
+    required this.onDelete,
+  });
+
+  @override
+  State<_DetailPads> createState() => _DetailPadsState();
+}
+
+class _DetailPadsState extends State<_DetailPads> {
+  final AudioPlayer _player = AudioPlayer();
+  String? _playingId;
+  String? _pausedId;
+
+  @override
+  void initState() {
+    super.initState();
+    _player.onPlayerStateChanged.listen((state) {
+      if (state == PlayerState.completed && mounted) {
+        setState(() {
+          _playingId = null;
+          _pausedId = null;
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _player.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggle(Voice voice) async {
+    final isCurrent = _playingId == voice.id || _pausedId == voice.id;
+    final action = nextClipTransport(
+      isCurrentClip: isCurrent,
+      isPlaying:
+          _playingId == voice.id && _player.state == PlayerState.playing,
+    );
+    try {
+      switch (action) {
+        case ClipTransport.pause:
+          await _player.pause();
+          if (!mounted) return;
+          setState(() {
+            _pausedId = voice.id;
+            _playingId = null;
+          });
+        case ClipTransport.resume:
+          await _player.resume();
+          if (!mounted) return;
+          setState(() {
+            _playingId = voice.id;
+            _pausedId = null;
+          });
+        case ClipTransport.start:
+          if (_playingId != null || _pausedId != null) {
+            await _player.stop();
+          }
+          if (voice.audioUrl.startsWith('indexeddb://')) {
+            final bytes = await loadLibraryAsset(voice.audioUrl);
+            if (bytes == null) {
+              throw Exception('Missing clip');
+            }
+            await _player.play(BytesSource(bytes));
+          } else if (kIsWeb) {
+            await _player.play(UrlSource(voice.audioUrl));
+          } else {
+            await _player.play(DeviceFileSource(voice.audioUrl));
+          }
+          if (!mounted) return;
+          setState(() {
+            _playingId = voice.id;
+            _pausedId = null;
+          });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not play that clip.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final pads = [
+      for (final voice in widget.voices)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: ClipPad(
+            name: voice.name,
+            duration: voice.duration,
+            personaColor: widget.color,
+            personaColorName: widget.colorName,
+            isPlaying: _playingId == voice.id,
+            onTap: () => _toggle(voice),
+            trailing: IconButton(
+              tooltip: 'Delete clip',
+              constraints: BoxConstraints(
+                minWidth: widget.isMobile ? 44 : 40,
+                minHeight: widget.isMobile ? 44 : 40,
+              ),
+              onPressed: () => widget.onDelete(voice),
+              icon: Icon(
+                Icons.delete_outline,
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ),
+        ),
+    ];
+
+    if (!widget.wide || pads.length < 2) {
+      return Column(children: pads);
+    }
+
+    return Column(
+      children: [
+        for (var i = 0; i < pads.length; i += 2)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: pads[i]),
+              const SizedBox(width: 12),
+              Expanded(
+                child:
+                    i + 1 < pads.length
+                        ? pads[i + 1]
+                        : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+      ],
+    );
   }
 }

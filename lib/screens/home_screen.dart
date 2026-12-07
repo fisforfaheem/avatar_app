@@ -15,6 +15,7 @@ import '../services/storage_service.dart';
 import '../utils/clip_transport.dart';
 import '../config/theme_config.dart';
 import '../widgets/audio_routing_status.dart';
+import '../widgets/persona_editor.dart';
 import '../widgets/persona_mark.dart';
 import '../widgets/reorderable_voice_grid.dart';
 import 'add_avatar_screen.dart';
@@ -34,6 +35,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final AudioPlayer _audioPlayer = AudioPlayer();
   String? _currentlyPlayingVoiceId;
   String? _pausedVoiceId;
+  String? _selectedVoiceId;
   StreamSubscription? _playerStateSubscription;
 
   // Track which avatars are collapsed
@@ -41,6 +43,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Toggle avatar collapsed state
   void _toggleAvatarCollapsed(String avatarId) {
+    Provider.of<AvatarProvider>(
+      context,
+      listen: false,
+    ).setSelectedAvatar(avatarId);
     setState(() {
       if (_collapsedAvatars.contains(avatarId)) {
         _collapsedAvatars.remove(avatarId);
@@ -124,25 +130,54 @@ class _HomeScreenState extends State<HomeScreen> {
 
         // Create app bar actions list
         final List<Widget> appBarActions = [
-          // Add Avatar button
           if (!isDeletingAvatar)
-            _AnimatedIconButton(
-              icon: Icons.add_circle_outline,
-              tooltip: 'Add New Avatar (Ctrl+N)',
-              onPressed: () => _showAddAvatarDialog(context),
-              color: theme.colorScheme.onSurface,
-              hoverColor: theme.colorScheme.primary,
-              size: isMobile ? 20 : 22,
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child:
+                  isMobile
+                      ? Tooltip(
+                        message: 'Create avatar (Ctrl+N)',
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(44, 44),
+                            maximumSize: const Size(44, 44),
+                            padding: EdgeInsets.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                AppTheme.controlRadius,
+                              ),
+                            ),
+                          ),
+                          onPressed: () => _showAddAvatarDialog(context),
+                          child: const Icon(Icons.add, size: 22),
+                        ),
+                      )
+                      : FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 36),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              AppTheme.controlRadius,
+                            ),
+                          ),
+                        ),
+                        onPressed: () => _showAddAvatarDialog(context),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('Create avatar'),
+                      ),
             ),
           // Search button
           _AnimatedIconButton(
             icon: Icons.search,
-            tooltip: 'Search Voices (Ctrl+F)',
+            tooltip: 'Search (Ctrl+F)',
             onPressed:
                 isDeletingAvatar
                     ? null
                     : () => _showGlobalSearchDialog(context, avatarProvider),
-            color: theme.colorScheme.onSurface,
+            color: theme.colorScheme.onSurfaceVariant,
             hoverColor: theme.colorScheme.primary,
             size: isMobile ? 20 : 22,
             isDisabled: isDeletingAvatar,
@@ -150,45 +185,42 @@ class _HomeScreenState extends State<HomeScreen> {
           // Quick access button
           if (recentVoices.isNotEmpty || popularVoices.isNotEmpty)
             _AnimatedPopupMenuButton<Map<String, dynamic>>(
-              tooltip: 'Quick Access',
+              tooltip: 'Recent clips',
               icon: Icons.access_time,
               iconSize: isMobile ? 20 : 22,
-              color: theme.colorScheme.onSurface,
+              color: theme.colorScheme.onSurfaceVariant,
               hoverColor: theme.colorScheme.primary,
               enabled: !isDeletingAvatar,
-              itemBuilder: (context) {
-                List<PopupMenuEntry<Map<String, dynamic>>> items = [];
+              itemBuilder: (menuContext) {
+                final menuTheme = Theme.of(menuContext);
+                final items = <PopupMenuEntry<Map<String, dynamic>>>[];
 
-                // Recent voices section
-                if (recentVoices.isNotEmpty) {
+                void addSection(
+                  String label,
+                  List<Map<String, dynamic>> voices,
+                ) {
+                  if (voices.isEmpty) return;
+                  if (items.isNotEmpty) {
+                    items.add(const PopupMenuDivider());
+                  }
                   items.add(
-                    const PopupMenuItem<Map<String, dynamic>>(
+                    PopupMenuItem<Map<String, dynamic>>(
                       enabled: false,
-                      height: 24,
-                      child: Text(
-                        'RECENTLY USED',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.black54,
-                        ),
-                      ),
+                      height: 36,
+                      child: Text(label, style: menuTheme.textTheme.labelMedium),
                     ),
                   );
-
-                  for (final item in recentVoices) {
+                  for (final item in voices) {
                     final avatar = item['avatar'] as Avatar;
                     final voice = item['voice'] as Voice;
-                    final avatarColor = _getColorFromString(avatar.color);
-
                     items.add(
                       PopupMenuItem<Map<String, dynamic>>(
                         value: item,
-                        height: 40,
+                        height: 44,
                         child: Row(
                           children: [
                             PersonaMark(
-                              color: avatarColor,
+                              color: _getColorFromString(avatar.color),
                               icon: avatar.icon,
                               imagePath: avatar.imagePath,
                               name: avatar.name,
@@ -198,7 +230,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             Expanded(
                               child: Text(
                                 voice.name,
-                                style: const TextStyle(fontSize: 14),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
@@ -207,13 +238,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     );
                   }
-
-                  // Add divider if we have both recent and popular
-                  if (popularVoices.isNotEmpty) {
-                    items.add(const PopupMenuDivider());
-                  }
                 }
 
+                addSection('Recent', recentVoices);
+                addSection('Most played', popularVoices);
                 return items;
               },
               onSelected: (item) {
@@ -236,8 +264,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 80,
               ),
             ),
-          // Theme toggle button
-          _AnimatedIconButton(
+          if (!isMobile)
+            _AnimatedIconButton(
             icon:
                 themeProvider.themeMode == ThemeMode.light
                     ? Icons.dark_mode
@@ -247,7 +275,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ? 'Switch to Dark Mode'
                     : 'Switch to Light Mode',
             onPressed: themeProvider.toggleTheme,
-            color: theme.colorScheme.onSurface,
+            color: theme.colorScheme.onSurfaceVariant,
             hoverColor: theme.colorScheme.primary,
             size: isMobile ? 18 : 20,
           ),
@@ -262,7 +290,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     builder: (context) => const SettingsScreen(),
                   ),
                 ),
-            color: theme.colorScheme.onSurface,
+            color: theme.colorScheme.onSurfaceVariant,
             hoverColor: theme.colorScheme.primary,
             size: isMobile ? 18 : 20,
           ),
@@ -272,7 +300,7 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: Icons.keyboard,
               tooltip: 'Keyboard Shortcuts',
               onPressed: () => _showKeyboardShortcutsDialog(context),
-              color: theme.colorScheme.onSurface,
+              color: theme.colorScheme.onSurfaceVariant,
               hoverColor: theme.colorScheme.primary,
               size: 20,
             ),
@@ -366,14 +394,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Build view showing all avatars with their voices
   Widget _buildAllAvatarsView(BuildContext context, List<Avatar> avatars) {
-    final screenWidth = MediaQuery.of(context).size.width;
+    final screenWidth = MediaQuery.sizeOf(context).width;
     final isMobile = screenWidth < 600;
-    final horizontalPadding = isMobile ? 12.0 : 16.0;
-    final verticalSpacing = isMobile ? 16.0 : 20.0;
+    final verticalSpacing = isMobile ? 28.0 : 40.0;
+    final sideBySide = screenWidth >= 1100 && avatars.length > 1;
 
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-      child: ListView.builder(
+    if (!sideBySide) {
+      return ListView.builder(
         itemCount: avatars.length,
         padding: EdgeInsets.symmetric(vertical: verticalSpacing),
         itemBuilder: (context, index) {
@@ -382,7 +409,34 @@ class _HomeScreenState extends State<HomeScreen> {
             child: _buildAvatarWithVoices(context, avatars[index]),
           );
         },
-      ),
+      );
+    }
+
+    final rowCount = (avatars.length / 2).ceil();
+    return ListView.builder(
+      itemCount: rowCount,
+      padding: EdgeInsets.symmetric(vertical: verticalSpacing),
+      itemBuilder: (context, index) {
+        final left = avatars[index * 2];
+        final rightIndex = index * 2 + 1;
+        final right = rightIndex < avatars.length ? avatars[rightIndex] : null;
+        return Padding(
+          padding: EdgeInsets.only(bottom: verticalSpacing),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: _buildAvatarWithVoices(context, left)),
+              const SizedBox(width: 32),
+              Expanded(
+                child:
+                    right == null
+                        ? const SizedBox.shrink()
+                        : _buildAvatarWithVoices(context, right),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -394,113 +448,117 @@ class _HomeScreenState extends State<HomeScreen> {
     final bool isCollapsed = _collapsedAvatars.contains(avatar.id);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
+    final target = isMobile ? 44.0 : 40.0;
+    final selected =
+        context.watch<AvatarProvider>().selectedAvatar?.id == avatar.id;
+    final clipLabel =
+        '${avatar.voices.length} ${avatar.voices.length == 1 ? 'clip' : 'clips'}';
+
+    void openDetail() {
+      Provider.of<AvatarProvider>(
+        context,
+        listen: false,
+      ).setSelectedAvatar(avatar.id);
+      Navigator.pushNamed(context, '/avatar/${avatar.id}');
+    }
+
+    final addVoice = TextButton.icon(
+      style: TextButton.styleFrom(
+        foregroundColor: theme.colorScheme.onSurface,
+        minimumSize: Size(0, isMobile ? 44 : 36),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        textStyle: theme.textTheme.bodyMedium?.copyWith(
+          fontWeight: FontWeight.w500,
+          color: theme.colorScheme.onSurface,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTheme.controlRadius),
+        ),
+      ),
+      onPressed: openDetail,
+      icon: const Icon(Icons.add, size: 16),
+      label: const Text('Add voice'),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: theme.colorScheme.outline),
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 3,
-                height: 40,
-                margin: const EdgeInsets.only(right: 12),
-                decoration: BoxDecoration(
-                  color: avatarColor,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              GestureDetector(
-                onTap: () => _toggleAvatarCollapsed(avatar.id),
-                child: PersonaMark(
-                  color: avatarColor,
-                  icon: avatar.icon,
-                  imagePath: avatar.imagePath,
-                  name: avatar.name,
-                  size: 40,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: GestureDetector(
-                  onTap: () => _toggleAvatarCollapsed(avatar.id),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        avatar.name,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontSize: isMobile ? 15 : 17,
-                          letterSpacing: 0,
-                        ),
-                      ),
-                      Text(
-                        '${avatar.voices.length} ${avatar.voices.length == 1 ? 'clip' : 'clips'}',
-                        style: theme.textTheme.labelMedium,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              AnimatedRotation(
-                turns: isCollapsed ? -0.25 : 0.25,
+        BoardPersonaRow(
+          color: avatarColor,
+          icon: avatar.icon,
+          imagePath: avatar.imagePath,
+          name: avatar.name,
+          subtitle: clipLabel,
+          emphasized: selected,
+          onMarkTap: () => _toggleAvatarCollapsed(avatar.id),
+          markTooltip: isCollapsed ? 'Show clips' : 'Hide clips',
+          actions: [
+            IconButton(
+              tooltip: isCollapsed ? 'Show clips' : 'Hide clips',
+              constraints: BoxConstraints(minWidth: target, minHeight: target),
+              onPressed: () => _toggleAvatarCollapsed(avatar.id),
+              icon: AnimatedRotation(
+                turns: isCollapsed ? 0 : 0.5,
                 duration:
                     reduceMotion ? Duration.zero : AppTheme.motionDuration,
                 curve: AppTheme.motionCurve,
-                child: IconButton(
-                  tooltip: isCollapsed ? 'Expand' : 'Collapse',
-                  onPressed: () => _toggleAvatarCollapsed(avatar.id),
-                  icon: Icon(
-                    Icons.chevron_right,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              TextButton.icon(
-                onPressed:
-                    () => Navigator.pushNamed(context, '/avatar/${avatar.id}'),
-                icon: const Icon(Icons.add, size: 18),
-                label: Text(isMobile ? 'Add' : 'Add voice'),
-                style: TextButton.styleFrom(foregroundColor: avatarColor),
-              ),
-              IconButton(
-                tooltip: 'Edit avatar',
-                onPressed:
-                    () => Navigator.pushNamed(
-                      context,
-                      '/edit-avatar/${avatar.id}',
-                    ),
-                icon: Icon(
-                  Icons.edit_outlined,
+                child: Icon(
+                  Icons.expand_more,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-            ],
-          ),
+            ),
+            IconButton(
+              tooltip: 'Edit avatar',
+              constraints: BoxConstraints(minWidth: target, minHeight: target),
+              onPressed:
+                  () => Navigator.pushNamed(
+                    context,
+                    '/edit-avatar/${avatar.id}',
+                  ),
+              icon: Icon(
+                Icons.edit_outlined,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
         AnimatedCrossFade(
           firstChild:
               avatar.voices.isEmpty
                   ? Padding(
-                    padding: const EdgeInsets.only(top: 12, bottom: 4),
-                    child: Text(
-                      'No clips yet. Add one with the button above.',
-                      style: theme.textTheme.bodySmall,
+                    padding: const EdgeInsets.only(top: 8, left: 54),
+                    child: Row(
+                      children: [
+                        Text(
+                          'No clips',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        addVoice,
+                      ],
                     ),
                   )
                   : Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: ReorderableVoiceGrid(
-                      voices: avatar.voices,
-                      avatarId: avatar.id,
-                      avatarColor: avatarColor,
-                      onVoiceTap: _playOrPauseVoice,
-                      currentlyPlayingVoiceId: _currentlyPlayingVoiceId,
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ReorderableVoiceGrid(
+                          voices: avatar.voices,
+                          avatarId: avatar.id,
+                          avatarColor: avatarColor,
+                          onVoiceTap: _playOrPauseVoice,
+                          currentlyPlayingVoiceId: _currentlyPlayingVoiceId,
+                          selectedVoiceId: _selectedVoiceId,
+                        ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: addVoice,
+                        ),
+                      ],
                     ),
                   ),
           secondChild: const SizedBox.shrink(),
@@ -520,6 +578,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Play or pause voice
   Future<void> _playOrPauseVoice(Voice voice) async {
+    _selectedVoiceId = voice.id;
+    final owner = Provider.of<AvatarProvider>(context, listen: false);
+    for (final avatar in owner.avatars) {
+      if (avatar.voices.any((item) => item.id == voice.id)) {
+        owner.setSelectedAvatar(avatar.id);
+        break;
+      }
+    }
     final isCurrent =
         _currentlyPlayingVoiceId == voice.id || _pausedVoiceId == voice.id;
     final action = nextClipTransport(
@@ -683,7 +749,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Avatar "$name" created successfully.'),
+          content: Text('$name is on the board.'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -756,14 +822,11 @@ class _HomeScreenState extends State<HomeScreen> {
       builder:
           (context) => AlertDialog(
             title: Text(
-              'Keyboard Shortcuts',
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.onSurface,
-              ),
+              'Shortcuts',
+              style: theme.textTheme.titleMedium,
             ),
             backgroundColor: theme.colorScheme.surface,
-            elevation: isDarkMode ? 16 : 8,
+            elevation: 0,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
               side:
@@ -836,14 +899,14 @@ class _HomeScreenState extends State<HomeScreen> {
             builder: (context, setState) {
               return AlertDialog(
                 title: Text(
-                  'Search Voices',
+                  'Search',
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     color: theme.colorScheme.onSurface,
                   ),
                 ),
                 backgroundColor: theme.colorScheme.surface,
-                elevation: isDarkMode ? 16 : 8,
+                elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                   side:
@@ -1107,15 +1170,8 @@ class _HomeScreenState extends State<HomeScreen> {
           CircularProgressIndicator(color: theme.colorScheme.primary),
           const SizedBox(height: 24),
           Text(
-            'Loading your avatars',
-            style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 0),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Please wait while we load your voice collection',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+            'Loading the board',
+            style: theme.textTheme.titleMedium,
           ),
         ],
       ),
@@ -1208,27 +1264,45 @@ class _HomeScreenState extends State<HomeScreen> {
                 return KeyEventResult.handled;
               }
 
-              // Space to play/pause selected voice
+              // Space plays the clip the arrow keys last selected.
+              // A focused clip handles its own Enter and Space.
               if (event.logicalKey == LogicalKeyboardKey.space) {
-                // If there's a currently selected avatar, play/pause its first voice
-                if (avatarProvider.selectedAvatar != null &&
-                    avatarProvider.selectedAvatar!.voices.isNotEmpty) {
-                  _playOrPauseVoice(
-                    avatarProvider.selectedAvatar!.voices.first,
-                  );
+                if (!node.hasPrimaryFocus) {
+                  return KeyEventResult.ignored;
+                }
+                final avatar = avatarProvider.selectedAvatar;
+                if (avatar != null && avatar.voices.isNotEmpty) {
+                  Voice voice = avatar.voices.first;
+                  for (final item in avatar.voices) {
+                    if (item.id == _selectedVoiceId) {
+                      voice = item;
+                      break;
+                    }
+                  }
+                  _playOrPauseVoice(voice);
                   return KeyEventResult.handled;
                 }
                 return KeyEventResult.ignored;
               }
 
-              // Arrow keys for navigation
               if (event.logicalKey == LogicalKeyboardKey.arrowUp ||
                   event.logicalKey == LogicalKeyboardKey.arrowDown) {
-                // Navigate between voices in the selected avatar
-                if (avatarProvider.selectedAvatar != null) {
-                  // Implementation would depend on your UI structure
-                  // This is a placeholder for the navigation logic
-                  HapticFeedback.lightImpact();
+                final avatar = avatarProvider.selectedAvatar;
+                if (avatar != null && avatar.voices.isNotEmpty) {
+                  var index = avatar.voices.indexWhere(
+                    (voice) => voice.id == _selectedVoiceId,
+                  );
+                  if (index < 0) index = 0;
+                  if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+                    index = (index + 1) % avatar.voices.length;
+                  } else {
+                    index =
+                        (index - 1 + avatar.voices.length) %
+                        avatar.voices.length;
+                  }
+                  setState(() {
+                    _selectedVoiceId = avatar.voices[index].id;
+                  });
                   return KeyEventResult.handled;
                 }
                 return KeyEventResult.ignored;
@@ -1258,8 +1332,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     newIndex = (currentIndex + 1) % avatars.length;
                   }
 
-                  avatarProvider.setSelectedAvatar(avatars[newIndex].id);
-                  HapticFeedback.lightImpact();
+                  final next = avatars[newIndex];
+                  avatarProvider.setSelectedAvatar(next.id);
+                  setState(() {
+                    _selectedVoiceId =
+                        next.voices.isEmpty ? null : next.voices.first.id;
+                  });
                   return KeyEventResult.handled;
                 }
                 return KeyEventResult.ignored;
@@ -1267,21 +1345,28 @@ class _HomeScreenState extends State<HomeScreen> {
             }
             return KeyEventResult.ignored;
           },
-          child: SafeArea(
-            child: Padding(
+          child: Padding(
               padding: EdgeInsets.symmetric(
-                horizontal: isMobile ? 12.0 : 16.0,
+                horizontal: isMobile ? 16.0 : 28.0,
               ),
-              child:
-                  avatarProvider.isLoading
-                      ? _buildLoadingState()
-                      : avatarProvider.errorMessage != null
-                      ? _buildErrorState(avatarProvider.errorMessage!)
-                      : avatarProvider.avatars.isEmpty
-                      ? _buildEmptyState()
-                      : _buildAllAvatarsView(context, avatarProvider.avatars),
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child:
+                      avatarProvider.isLoading
+                          ? _buildLoadingState()
+                          : avatarProvider.errorMessage != null
+                          ? _buildErrorState(avatarProvider.errorMessage!)
+                          : avatarProvider.avatars.isEmpty
+                          ? _buildEmptyState()
+                          : _buildAllAvatarsView(
+                            context,
+                            avatarProvider.avatars,
+                          ),
+                ),
+              ),
             ),
-          ),
         ),
 
         if (avatarProvider.isDeletingAvatar)

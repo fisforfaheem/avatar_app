@@ -3,12 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
-import '../config/theme_config.dart';
 import '../models/avatar.dart';
 import '../providers/avatar_provider.dart';
-import '../services/storage_service.dart';
-import '../widgets/future_asset_builder.dart';
-import '../widgets/persona_mark.dart';
+import '../widgets/persona_editor.dart';
 
 class AvatarEditScreen extends StatefulWidget {
   final Avatar avatar;
@@ -134,7 +131,7 @@ class _AvatarEditScreenState extends State<AvatarEditScreen> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Please enter a name for your avatar'),
+            content: Text('Enter a name.'),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -193,260 +190,128 @@ class _AvatarEditScreenState extends State<AvatarEditScreen> {
     }
 
     Widget sectionLabel(String text) {
-      return Text(
-        text,
-        style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 0),
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(text, style: theme.textTheme.titleSmall),
       );
     }
 
-    Widget buildImagePicker() {
-      final hasImage =
-          _selectedImageBytes != null || _existingImagePath != null;
+    final displayName =
+        _nameController.text.trim().isEmpty
+            ? 'New avatar'
+            : _nameController.text.trim();
+    final shownPath =
+        _imageCleared || _selectedImageBytes != null ? null : _existingImagePath;
 
-      return Center(
-        child: GestureDetector(
-          onTap: _isImageLoading ? null : _pickImage,
-          child: Container(
-            width: 120,
-            height: 120,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surface,
-              borderRadius: BorderRadius.circular(AppTheme.padRadius),
-              border: Border.all(color: theme.colorScheme.outline),
-            ),
-            child:
-                _isImageLoading
-                    ? Center(
-                      child: CircularProgressIndicator(
-                        color: theme.colorScheme.primary,
-                      ),
-                    )
-                    : hasImage
-                    ? Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(
-                            AppTheme.padRadius - 1,
-                          ),
-                          child:
-                              _selectedImageBytes != null
-                                  ? Image.memory(
-                                    _selectedImageBytes!,
-                                    fit: BoxFit.cover,
-                                  )
-                                  : FutureAssetBuilder(
-                                    assetKey: _existingImagePath!,
-                                    loader: loadLibraryAsset,
-                                    builder:
-                                        (context, data) => Image.memory(
-                                          data!,
-                                          fit: BoxFit.cover,
-                                        ),
-                                  ),
-                        ),
-                        Positioned(
-                          top: 4,
-                          right: 4,
-                          child: Material(
-                            color: theme.colorScheme.surface.withAlpha(220),
-                            shape: const CircleBorder(),
-                            child: InkWell(
-                              customBorder: const CircleBorder(),
-                              onTap: _removeImage,
-                              child: Padding(
-                                padding: const EdgeInsets.all(4.0),
-                                child: Icon(
-                                  Icons.close,
-                                  color: theme.colorScheme.onSurface,
-                                  size: 16,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    )
-                    : Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.add_photo_alternate_outlined,
-                          size: 32,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Tap to add image',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
+    Widget boardRow() {
+      return BoardPersonaRow(
+        color: personaColor,
+        icon: _selectedIcon,
+        imageBytes: _selectedImageBytes,
+        imagePath: shownPath,
+        name: displayName,
+        subtitle:
+            '${widget.avatar.voices.length} ${widget.avatar.voices.length == 1 ? 'clip' : 'clips'}',
+        markBusy: _isImageLoading,
+        onMarkTap: _pickImage,
+      );
+    }
+
+    Widget photoAction() {
+      final hasPhoto = _selectedImageBytes != null || shownPath != null;
+      return TextButton(
+        style: TextButton.styleFrom(
+          minimumSize: Size(0, isDesktop ? 40 : 44),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: EdgeInsets.zero,
+        ),
+        onPressed:
+            _isImageLoading ? null : (hasPhoto ? _removeImage : _pickImage),
+        child: Text(hasPhoto ? 'Remove photo' : 'Add photo'),
+      );
+    }
+
+    Widget saveButton() {
+      return FilledButton(
+        style: FilledButton.styleFrom(
+          minimumSize: Size(
+            isDesktop ? 160 : double.infinity,
+            isDesktop ? 44 : 48,
           ),
         ),
+        onPressed: updateAvatar,
+        child: const Text('Save'),
       );
     }
 
-    Widget buildFormSection() {
+    Widget buildFormSection({required bool includeBoard}) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          sectionLabel('Avatar image (optional)'),
-          const SizedBox(height: 12),
-          buildImagePicker(),
-          const SizedBox(height: 28),
-          sectionLabel('Avatar name'),
-          const SizedBox(height: 8),
+          if (includeBoard) ...[
+            boardRow(),
+            const SizedBox(height: 4),
+            photoAction(),
+            const SizedBox(height: 28),
+          ],
           TextField(
             controller: _nameController,
             autofocus: true,
-            decoration: const InputDecoration(
-              hintText: 'Enter a name for your avatar',
-            ),
+            textInputAction: TextInputAction.done,
+            decoration: const InputDecoration(labelText: 'Name'),
             onSubmitted: (_) => updateAvatar(),
           ),
           const SizedBox(height: 28),
-          sectionLabel('Choose an icon'),
-          const SizedBox(height: 12),
-          _buildIconRow(avatarProvider.predefinedIcons),
+          sectionLabel('Icon'),
+          PersonaIconChoices(
+            icons: avatarProvider.predefinedIcons,
+            selected: _selectedIcon,
+            color: personaColor,
+            colorName: _selectedColor,
+            onSelected: (icon) => setState(() => _selectedIcon = icon),
+          ),
           const SizedBox(height: 28),
-          sectionLabel('Choose a color'),
-          const SizedBox(height: 12),
-          _buildColorRow(avatarProvider.predefinedColors),
-          if (!isDesktop) ...[
-            const SizedBox(height: 32),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: updateAvatar,
-                child: const Text('Save'),
-              ),
+          sectionLabel('Color'),
+          PersonaColorChoices(
+            colors: avatarProvider.predefinedColors,
+            selected: _selectedColor,
+            colorFor: _getColorFromString,
+            onSelected: (color) => setState(() => _selectedColor = color),
+          ),
+          const SizedBox(height: 32),
+          saveButton(),
+          const SizedBox(height: 8),
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: theme.colorScheme.error,
+              minimumSize: Size(0, isDesktop ? 40 : 48),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: EdgeInsets.zero,
             ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: confirmDelete,
-                icon: Icon(Icons.delete_outline, color: theme.colorScheme.error),
-                label: Text(
-                  'Delete avatar',
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: theme.colorScheme.error,
-                  side: BorderSide(color: theme.colorScheme.error),
-                ),
-              ),
-            ),
-          ],
+            onPressed: confirmDelete,
+            child: const Text('Delete avatar'),
+          ),
         ],
-      );
-    }
-
-    Widget buildPreviewSection() {
-      final displayName =
-          _nameController.text.trim().isEmpty
-              ? 'Your avatar'
-              : _nameController.text.trim();
-
-      return Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(AppTheme.padRadius),
-          border: Border.all(color: theme.colorScheme.outline),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Preview',
-              style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 0),
-            ),
-            const SizedBox(height: 24),
-            PersonaMark(
-              color: personaColor,
-              icon: _selectedIcon,
-              imageBytes: _selectedImageBytes,
-              imagePath:
-                  _selectedImageBytes == null ? _existingImagePath : null,
-              name: displayName,
-              size: 40,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              displayName,
-              style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 0),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'How this persona appears on the board',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall,
-            ),
-            if (isDesktop) ...[
-              const SizedBox(height: 32),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: updateAvatar,
-                  child: const Text('Save'),
-                ),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  onPressed: cancelEditing,
-                  child: const Text('Cancel'),
-                ),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: confirmDelete,
-                  icon: Icon(
-                    Icons.delete_outline,
-                    color: theme.colorScheme.error,
-                  ),
-                  label: Text(
-                    'Delete avatar',
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: theme.colorScheme.error,
-                    side: BorderSide(color: theme.colorScheme.error),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
       );
     }
 
     return Focus(
       autofocus: true,
-      onKeyEvent:
-          isDesktop
-              ? (node, event) {
-                if (event is KeyDownEvent) {
-                  if (event.logicalKey == LogicalKeyboardKey.escape) {
-                    cancelEditing();
-                    return KeyEventResult.handled;
-                  }
-                  if (event.logicalKey == LogicalKeyboardKey.enter &&
-                      (HardwareKeyboard.instance.isControlPressed ||
-                          HardwareKeyboard.instance.isMetaPressed)) {
-                    updateAvatar();
-                    return KeyEventResult.handled;
-                  }
-                }
-                return KeyEventResult.ignored;
-              }
-              : null,
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent) {
+          if (event.logicalKey == LogicalKeyboardKey.escape) {
+            cancelEditing();
+            return KeyEventResult.handled;
+          }
+          if (event.logicalKey == LogicalKeyboardKey.enter &&
+              (HardwareKeyboard.instance.isControlPressed ||
+                  HardwareKeyboard.instance.isMetaPressed)) {
+            updateAvatar();
+            return KeyEventResult.handled;
+          }
+        }
+        return KeyEventResult.ignored;
+      },
       child: Scaffold(
         backgroundColor: theme.colorScheme.surfaceContainerHighest,
         appBar: AppBar(
@@ -464,124 +329,51 @@ class _AvatarEditScreenState extends State<AvatarEditScreen> {
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),
             tooltip: 'Back',
+            constraints: BoxConstraints(
+              minWidth: isDesktop ? 40 : 44,
+              minHeight: isDesktop ? 40 : 44,
+            ),
             onPressed: cancelEditing,
           ),
-          actions: [
-            if (!isDesktop)
-              TextButton(onPressed: updateAvatar, child: const Text('Save')),
-          ],
         ),
         body:
             isDesktop
-                ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(32.0),
-                        child: buildFormSection(),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Padding(
-                        padding: const EdgeInsets.all(32.0),
-                        child: Align(
-                          alignment: Alignment.topCenter,
-                          child: buildPreviewSection(),
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-                : SingleChildScrollView(
-                  padding: const EdgeInsets.all(24.0),
-                  child: Column(
+                ? Padding(
+                  padding: const EdgeInsets.fromLTRB(32, 8, 32, 32),
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      buildFormSection(),
-                      const SizedBox(height: 28),
-                      buildPreviewSection(),
-                      const SizedBox(height: 24),
+                      Expanded(
+                        flex: 5,
+                        child: SingleChildScrollView(
+                          child: buildFormSection(includeBoard: false),
+                        ),
+                      ),
+                      const SizedBox(width: 48),
+                      Expanded(
+                        flex: 4,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            boardRow(),
+                            const SizedBox(height: 4),
+                            photoAction(),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
+                )
+                : SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    8,
+                    20,
+                    24 + MediaQuery.viewInsetsOf(context).bottom,
+                  ),
+                  child: buildFormSection(includeBoard: true),
                 ),
       ),
-    );
-  }
-
-  Widget _buildIconRow(List<IconData> icons) {
-    final theme = Theme.of(context);
-    final personaColor = _getColorFromString(_selectedColor);
-
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children:
-          icons.map((icon) {
-            final isSelected = _selectedIcon == icon;
-            return SizedBox(
-              width: 36,
-              height: 36,
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () => setState(() => _selectedIcon = icon),
-                  customBorder: const CircleBorder(),
-                  child: AnimatedContainer(
-                    duration: AppTheme.motionDuration,
-                    curve: AppTheme.motionCurve,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isSelected ? personaColor : Colors.transparent,
-                    ),
-                    child: Icon(
-                      icon,
-                      size: 20,
-                      color:
-                          isSelected
-                              ? AppTheme.inkOnPersonaFill(_selectedColor)
-                              : theme.colorScheme.onSurface.withAlpha(102),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-    );
-  }
-
-  Widget _buildColorRow(List<String> colors) {
-    final theme = Theme.of(context);
-
-    return Wrap(
-      spacing: 10,
-      runSpacing: 10,
-      children:
-          colors.map((color) {
-            final isSelected = _selectedColor == color;
-            return GestureDetector(
-              onTap: () => setState(() => _selectedColor = color),
-              child: AnimatedContainer(
-                duration: AppTheme.motionDuration,
-                curve: AppTheme.motionCurve,
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: _getColorFromString(color),
-                  shape: BoxShape.circle,
-                  border:
-                      isSelected
-                          ? Border.all(
-                            color: theme.colorScheme.onSurface,
-                            width: 2,
-                          )
-                          : null,
-                ),
-              ),
-            );
-          }).toList(),
     );
   }
 }

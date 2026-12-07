@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../config/theme_config.dart';
 
-/// Quiet-desk clip pad. Owns no audio player — only paints idle/playing state.
+/// A cue-sheet line. Owns no audio player — only paints idle, selected, and playing.
 class ClipPad extends StatefulWidget {
   final String name;
   final Duration duration;
@@ -9,9 +9,11 @@ class ClipPad extends StatefulWidget {
   final String? personaColorName;
   final bool isPlaying;
   final Duration? elapsed;
+  final bool selected;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final VoidCallback? onSecondaryTap;
+  final Widget? leading;
   final Widget? trailing;
 
   const ClipPad({
@@ -21,10 +23,12 @@ class ClipPad extends StatefulWidget {
     required this.personaColor,
     this.personaColorName,
     this.isPlaying = false,
+    this.selected = false,
     this.elapsed,
     this.onTap,
     this.onLongPress,
     this.onSecondaryTap,
+    this.leading,
     this.trailing,
   });
 
@@ -34,6 +38,21 @@ class ClipPad extends StatefulWidget {
 
 class _ClipPadState extends State<ClipPad> {
   bool _pressed = false;
+  bool _hovered = false;
+  bool _focused = false;
+  late final FocusNode _focusNode;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode = FocusNode();
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
 
   String _formatDuration(Duration duration) {
     final total = duration.inSeconds;
@@ -42,21 +61,9 @@ class _ClipPadState extends State<ClipPad> {
     return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
 
-  Color _inkOnFill() {
-    final name = widget.personaColorName;
-    if (name != null) {
-      return AppTheme.inkOnPersonaFill(name);
-    }
-    // Fall back on luminance when only a Color is provided.
-    return widget.personaColor.computeLuminance() > 0.55
-        ? AppTheme.lightInk
-        : Colors.white;
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final brightness = theme.brightness;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final isMobile = MediaQuery.sizeOf(context).width < 600;
     final minHeight =
@@ -65,13 +72,17 @@ class _ClipPadState extends State<ClipPad> {
             : AppTheme.padMinHeightDesktop;
 
     final playing = widget.isPlaying;
-    final fill =
+    final ink = theme.colorScheme.onSurface;
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final showSelection = !playing && (_focused || widget.selected);
+    final wash =
         playing
-            ? widget.personaColor
-            : AppTheme.padSurface(brightness);
-    final ink = playing ? _inkOnFill() : theme.colorScheme.onSurface;
-    final muted = playing ? ink.withAlpha(200) : theme.colorScheme.onSurfaceVariant;
-    final markColor = playing ? ink : widget.personaColor;
+            ? widget.personaColor.withAlpha(28)
+            : showSelection
+            ? ink.withAlpha(18)
+            : _hovered
+            ? ink.withAlpha(10)
+            : Colors.transparent;
 
     Duration? progressDuration = widget.duration;
     if (progressDuration == Duration.zero && widget.elapsed != null) {
@@ -93,120 +104,167 @@ class _ClipPadState extends State<ClipPad> {
             ? _formatDuration(widget.elapsed!)
             : _formatDuration(widget.duration);
 
-    final scale = (!reduceMotion && _pressed) ? 0.98 : 1.0;
     final duration =
         reduceMotion ? Duration.zero : AppTheme.motionDuration;
+    final markColor = playing ? widget.personaColor : muted;
 
-    return GestureDetector(
-      onTapDown: widget.onTap == null ? null : (_) => setState(() => _pressed = true),
-      onTapUp: widget.onTap == null ? null : (_) => setState(() => _pressed = false),
-      onTapCancel: widget.onTap == null ? null : () => setState(() => _pressed = false),
-      onTap: widget.onTap,
-      onLongPress: widget.onLongPress,
-      onSecondaryTap: widget.onSecondaryTap,
-      child: AnimatedScale(
-        scale: scale,
-        duration: duration,
-        curve: AppTheme.motionCurve,
-        child: AnimatedContainer(
-          duration: duration,
-          curve: AppTheme.motionCurve,
-          constraints: BoxConstraints(minHeight: minHeight),
-          decoration: BoxDecoration(
-            color: fill,
-            borderRadius: BorderRadius.circular(AppTheme.padRadius),
-            border: Border.all(
-              color:
-                  playing
-                      ? widget.personaColor
-                      : AppTheme.hairline(brightness),
-              width: 1,
-            ),
+    return Semantics(
+      button: true,
+      label: playing ? 'Stop ${widget.name}' : 'Play ${widget.name}',
+      child: FocusableActionDetector(
+        focusNode: _focusNode,
+        onShowFocusHighlight: (value) {
+          if (_focused == value) return;
+          setState(() => _focused = value);
+        },
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap?.call();
+              return null;
+            },
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppTheme.padRadius),
-            child: Stack(
-              children: [
-                // 3px persona bar on the left when idle
-                if (!playing)
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    child: Container(
-                      width: 3,
-                      color: widget.personaColor,
+        },
+        child: MouseRegion(
+          cursor:
+              widget.onTap == null
+                  ? MouseCursor.defer
+                  : SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            onTapDown:
+                widget.onTap == null
+                    ? null
+                    : (_) => setState(() => _pressed = true),
+            onTapUp:
+                widget.onTap == null
+                    ? null
+                    : (_) => setState(() => _pressed = false),
+            onTapCancel:
+                widget.onTap == null
+                    ? null
+                    : () => setState(() => _pressed = false),
+            onTap: widget.onTap,
+            onLongPress: widget.onLongPress,
+            onSecondaryTap: widget.onSecondaryTap,
+            child: AnimatedContainer(
+              duration: duration,
+              curve: AppTheme.motionCurve,
+              constraints: BoxConstraints(minHeight: minHeight),
+              decoration: BoxDecoration(
+                color: _pressed ? ink.withAlpha(24) : wash,
+                borderRadius: BorderRadius.circular(AppTheme.padRadius),
+              ),
+              child: Stack(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 6, 10, 6),
+                    child: Row(
+                      children: [
+                        if (widget.leading != null) widget.leading!,
+                        SizedBox(
+                          width: 28,
+                          child:
+                              playing
+                                  ? _PlayMark(
+                                    color: markColor,
+                                    reduceMotion: reduceMotion,
+                                  )
+                                  : Icon(
+                                    Icons.play_arrow_rounded,
+                                    size: 20,
+                                    color: markColor,
+                                  ),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            widget.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontSize: isMobile ? 15 : 16,
+                              height: 1.2,
+                              fontWeight:
+                                  playing || showSelection
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                              color: ink,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Text(
+                          durationLabel,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: playing ? ink : muted,
+                            fontFeatures: const [
+                              FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        ),
+                        if (widget.trailing != null) widget.trailing!,
+                      ],
                     ),
                   ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    playing ? 16 : 18,
-                    14,
-                    16,
-                    14,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        playing
-                            ? Icons.stop_rounded
-                            : Icons.play_arrow_rounded,
-                        size: 22,
-                        color: markColor,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          widget.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontFamily,
-                            fontSize: isMobile ? 14 : 15,
-                            fontWeight:
-                                playing ? FontWeight.w600 : FontWeight.w500,
-                            letterSpacing: 0,
-                            color: ink,
+                  if (playing)
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      bottom: 0,
+                      child: SizedBox(
+                        height: 2,
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 2,
+                          backgroundColor: widget.personaColor.withAlpha(40),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            widget.personaColor,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Text(
-                        durationLabel,
-                        style: TextStyle(
-                          fontFamily: AppTheme.monoFontFamily,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          letterSpacing: 0,
-                          color: muted,
-                        ),
-                      ),
-                      if (widget.trailing != null) ...[
-                        const SizedBox(width: 8),
-                        widget.trailing!,
-                      ],
-                    ],
-                  ),
-                ),
-                if (progress != null)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: SizedBox(
-                      height: 2,
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 2,
-                        backgroundColor: ink.withAlpha(40),
-                        valueColor: AlwaysStoppedAnimation<Color>(ink),
-                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Ring and center mark used while a clip is playing.
+class _PlayMark extends StatelessWidget {
+  final Color color;
+  final bool reduceMotion;
+
+  const _PlayMark({required this.color, required this.reduceMotion});
+
+  @override
+  Widget build(BuildContext context) {
+    final mark = Container(
+      width: 7,
+      height: 7,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(1.5),
+      ),
+    );
+    if (reduceMotion) return mark;
+    return SizedBox(
+      width: 22,
+      height: 22,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          CircularProgressIndicator(
+            strokeWidth: 2.5,
+            valueColor: AlwaysStoppedAnimation<Color>(color),
+          ),
+          mark,
+        ],
       ),
     );
   }

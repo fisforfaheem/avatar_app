@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart'; // For saving the theme choice locally
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../config/theme_config.dart';
 
 /// Manages the application's theme (light/dark mode).
 ///
@@ -15,13 +17,19 @@ class ThemeProvider with ChangeNotifier {
   // The key we use to store the theme setting in SharedPreferences.
   // Like a label for the saved data.
   static const String _themeKey = 'theme_mode';
+  static const String _lookKey = 'app_look';
 
   // Dark is the designed default for new installs. A saved preference wins.
   ThemeMode _themeMode = ThemeMode.dark;
 
+  /// Original iOS-style theme, unless a saved look says otherwise.
+  AppLook _look = AppLook.original;
+
   // Public getter to access the current theme mode from outside the class.
   // Widgets will use this to know which theme to apply.
   ThemeMode get themeMode => _themeMode;
+
+  AppLook get look => _look;
 
   // A handy little getter to quickly check if dark mode is currently active.
   bool get isDarkMode => _themeMode == ThemeMode.dark;
@@ -47,9 +55,14 @@ class ThemeProvider with ChangeNotifier {
       if (savedTheme != null) {
         // Convert the saved string back into a ThemeMode enum.
         _themeMode = _getThemeModeFromString(savedTheme);
-        // Tell everyone who's listening that the theme might have changed!
-        notifyListeners();
       }
+      final savedLook = prefs.getString(_lookKey);
+      if (savedLook == AppLook.quietDesk.name) {
+        _look = AppLook.quietDesk;
+      } else if (savedLook == AppLook.original.name) {
+        _look = AppLook.original;
+      }
+      notifyListeners();
       // If `savedTheme` is null, we just keep the default `_themeMode`.
     } catch (e) {
       // Oops, something went wrong reading from storage.
@@ -102,6 +115,14 @@ class ThemeProvider with ChangeNotifier {
   }
 
   /// Allows setting the theme to a specific mode (light, dark, or system).
+  Future<void> setLook(AppLook look) async {
+    if (_look == look) return;
+    _look = look;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_lookKey, look.name);
+    notifyListeners();
+  }
+
   Future<void> setThemeMode(ThemeMode mode) async {
     // If the requested mode is already the current mode, do nothing.
     // Avoids unnecessary saves and notifications.

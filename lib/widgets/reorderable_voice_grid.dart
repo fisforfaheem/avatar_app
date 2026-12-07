@@ -1,10 +1,13 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'dart:async';
 import 'dart:math';
-import '../models/avatar.dart';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
+import '../models/avatar.dart';
 import '../providers/avatar_provider.dart';
+import 'clip_pad.dart';
 
 /// A grid of voice items that can be reordered by dragging
 class ReorderableVoiceGrid extends StatefulWidget {
@@ -13,6 +16,7 @@ class ReorderableVoiceGrid extends StatefulWidget {
   final Color avatarColor;
   final Function(Voice) onVoiceTap;
   final String? currentlyPlayingVoiceId;
+  final String? selectedVoiceId;
 
   const ReorderableVoiceGrid({
     super.key,
@@ -21,6 +25,7 @@ class ReorderableVoiceGrid extends StatefulWidget {
     required this.avatarColor,
     required this.onVoiceTap,
     this.currentlyPlayingVoiceId,
+    this.selectedVoiceId,
   });
 
   @override
@@ -297,144 +302,91 @@ class _ReorderableVoiceGridState extends State<ReorderableVoiceGrid>
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 600;
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
 
-    // Calculate the number of items per row based on screen width
-    final int itemsPerRow =
-        screenWidth > 1200
-            ? 6
-            : screenWidth > 900
-            ? 5
-            : screenWidth > 600
-            ? 4
-            : 3;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Instructional message for using the audio player
-        Padding(
-          padding: const EdgeInsets.only(left: 8.0, bottom: 8.0),
-          child: Row(
-            children: [
-              Icon(
-                Icons.info_outline,
-                size: 16,
-                color: Theme.of(context).colorScheme.primary.withOpacity(0.7),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  'Tap a voice to play. Long press or right-click to change color. Drag the handle to reorder.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontStyle: FontStyle.italic,
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withOpacity(0.7),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        SizedBox(
-          width: double.infinity,
-          child: ReorderableWrap(
-            spacing: 8.0,
-            runSpacing: 8.0,
-            padding: EdgeInsets.symmetric(
-              horizontal: isMobile ? 4.0 : 8.0,
-              vertical: 8.0,
-            ),
-            onReorder: (oldIndex, newIndex) {
-              // Play animation with spring curve for more natural feel
-              _animationController.forward().then((_) {
-                _animationController.reverse();
-              });
-
-              // Update the provider
-              Provider.of<AvatarProvider>(
-                context,
-                listen: false,
-              ).reorderVoices(widget.avatarId, oldIndex, newIndex);
-            },
-            onReorderStarted: (index) {
-              setState(() {
-                _isDragging = true;
-              });
-
-              // Provide haptic feedback when drag starts
-              HapticFeedback.mediumImpact();
-            },
-            onNoReorder: (index) {
-              // This is called when a drag is canceled
-              setState(() {
-                _isDragging = false;
-              });
-            },
-            onReorderEnd: (index) {
-              setState(() {
-                _isDragging = false;
-              });
-
-              // Provide haptic feedback when drag ends
-              HapticFeedback.lightImpact();
-            },
-            children: List.generate(widget.voices.length, (index) {
-              final voice = widget.voices[index];
-              return _buildVoiceItem(
-                context,
-                voice,
-                widget.avatarColor,
-                isDarkMode,
-                isMobile,
-              );
-            }),
-          ),
-        ),
-      ],
+    return ReorderableListView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      buildDefaultDragHandles: false,
+      proxyDecorator: (child, index, animation) {
+        return Material(color: Colors.transparent, child: child);
+      },
+      onReorder: (oldIndex, newIndex) {
+        if (newIndex > oldIndex) newIndex -= 1;
+        Provider.of<AvatarProvider>(
+          context,
+          listen: false,
+        ).reorderVoices(widget.avatarId, oldIndex, newIndex);
+        HapticFeedback.lightImpact();
+      },
+      itemCount: widget.voices.length,
+      itemBuilder: (context, index) {
+        final voice = widget.voices[index];
+        return _buildVoiceItem(
+          context,
+          voice,
+          widget.avatarColor,
+          isDarkMode,
+          isMobile,
+          index,
+          muted,
+        );
+      },
     );
   }
 
-  // Build a single voice item
   Widget _buildVoiceItem(
     BuildContext context,
     Voice voice,
     Color avatarColor,
     bool isDarkMode,
     bool isMobile,
+    int index,
+    Color gripColor,
   ) {
-    // Check if this voice is currently playing
     final bool isPlaying = widget.currentlyPlayingVoiceId == voice.id;
-
-    // Check if this voice was tapped
-    final bool wasTapped = _tappedVoices[voice.id] ?? false;
-
-    // Get the voice color if it exists, otherwise use the avatar color
+    final String? colorName =
+        voice.color != null && voice.color!.isNotEmpty ? voice.color : null;
     final Color voiceColor =
-        voice.color != null && voice.color!.isNotEmpty
-            ? _colorMap[voice.color!] ?? avatarColor
-            : avatarColor;
+        colorName != null ? _colorMap[colorName] ?? avatarColor : avatarColor;
 
-    // Only use animations for the currently playing item
-    return isPlaying
-        ? _buildPlayingVoiceItem(
-          context,
-          voice,
-          voiceColor,
-          isDarkMode,
-          isMobile,
-          wasTapped,
-        )
-        : _buildNonPlayingVoiceItem(
-          context,
-          voice,
-          voiceColor,
-          isDarkMode,
-          isMobile,
-          wasTapped,
-        );
+    void showColorMenu() {
+      final renderBox = context.findRenderObject() as RenderBox?;
+      if (renderBox == null || _isDragging) return;
+      final position = renderBox.localToGlobal(
+        renderBox.size.center(Offset.zero),
+      );
+      HapticFeedback.mediumImpact();
+      _showColorSelectionMenu(context, voice, position);
+    }
+
+    return Padding(
+      key: ValueKey(voice.id),
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Tooltip(
+        message: 'Tap to play. Long press or right-click to change color.',
+        waitDuration: const Duration(seconds: 1),
+        child: ClipPad(
+          name: voice.name,
+          duration: voice.duration,
+          personaColor: voiceColor,
+          personaColorName: colorName,
+          isPlaying: isPlaying,
+          selected: widget.selectedVoiceId == voice.id,
+          elapsed: isPlaying ? Duration(seconds: _playbackDuration) : null,
+          onTap: () => widget.onVoiceTap(voice),
+          onLongPress: showColorMenu,
+          onSecondaryTap: showColorMenu,
+          leading: ReorderableDragStartListener(
+            index: index,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.grab,
+              child: Icon(Icons.drag_indicator, size: 16, color: gripColor),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   // Build a voice item that is currently playing (with animations)

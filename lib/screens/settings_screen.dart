@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../config/theme_config.dart';
 import '../platform/is_windows.dart';
 import '../providers/avatar_provider.dart';
 import '../providers/theme_provider.dart';
@@ -58,7 +59,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 vertical: 16.0,
               ),
               child: SingleChildScrollView(
-                child: Column(
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 640),
+                    child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Theme settings section
@@ -75,12 +80,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
 
                     // Data management section
-                    _buildSectionHeader(context, 'Data Management'),
+                    _buildSectionHeader(context, 'Library'),
                     const SizedBox(height: 8),
                     _buildLibraryTransfer(context),
                     const SizedBox(height: 12),
                     _buildClearDataOption(context),
-                  ],
+                    ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -137,56 +144,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final themeProvider = Provider.of<ThemeProvider>(context);
     final theme = Theme.of(context);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: theme.colorScheme.outline),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final isMobile = MediaQuery.sizeOf(context).width < 600;
+    final buttonHeight = isMobile ? 48.0 : 40.0;
+
+    Widget lookButton(AppLook look, String label) {
+      final selected = themeProvider.look == look;
+      final onPressed = () => themeProvider.setLook(look);
+      final style = ButtonStyle(
+        minimumSize: WidgetStateProperty.all(Size(0, buttonHeight)),
+      );
+      return Expanded(
+        child:
+            selected
+                ? FilledButton(
+                  style: style,
+                  onPressed: onPressed,
+                  child: Text(label),
+                )
+                : OutlinedButton(
+                  style: style,
+                  onPressed: onPressed,
+                  child: Text(label),
+                ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                Icon(
-                  themeProvider.themeMode == ThemeMode.dark
-                      ? Icons.dark_mode
-                      : Icons.light_mode,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  'Theme mode',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    letterSpacing: 0,
-                  ),
-                ),
-                const Spacer(),
-                Switch(
-                  value: themeProvider.themeMode == ThemeMode.dark,
-                  onChanged: (value) {
-                    themeProvider.toggleTheme();
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.only(left: 36.0),
-              child: Text(
-                themeProvider.themeMode == ThemeMode.dark
-                    ? 'Dark mode is enabled'
-                    : 'Light mode is enabled',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
+            lookButton(AppLook.original, 'Original'),
+            const SizedBox(width: 8),
+            lookButton(AppLook.quietDesk, 'Quiet desk'),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(child: Text('Dark', style: theme.textTheme.titleMedium)),
+            Switch(
+              value: themeProvider.themeMode == ThemeMode.dark,
+              onChanged: (_) => themeProvider.toggleTheme(),
             ),
           ],
         ),
-      ),
+      ],
     );
   }
 
@@ -402,46 +405,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildLibraryTransfer(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: theme.colorScheme.outline),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Backup',
-              style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 0),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Export writes every avatar, image, and clip into one JSON file. Import replaces the library on this device.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
+    final isMobile = MediaQuery.sizeOf(context).width < 600;
+    final buttonStyle = OutlinedButton.styleFrom(
+      minimumSize: Size(isMobile ? double.infinity : 0, isMobile ? 48 : 40),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Backup', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Text(
+          'Export writes every avatar, image, and clip into one JSON file. Import replaces the library on this device.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 12),
+        isMobile
+            ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OutlinedButton(
+                  style: buttonStyle,
+                  onPressed: () => _exportLibrary(context),
+                  child: const Text('Export library'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  style: buttonStyle,
+                  onPressed: () => _confirmImport(context),
+                  child: const Text('Import library'),
+                ),
+              ],
+            )
+            : Wrap(
               spacing: 12,
               runSpacing: 8,
               children: [
                 OutlinedButton(
+                  style: buttonStyle,
                   onPressed: () => _exportLibrary(context),
                   child: const Text('Export library'),
                 ),
                 OutlinedButton(
+                  style: buttonStyle,
                   onPressed: () => _confirmImport(context),
                   child: const Text('Import library'),
                 ),
               ],
             ),
-          ],
-        ),
-      ),
+      ],
     );
   }
 
@@ -531,79 +544,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildClearDataOption(BuildContext context) {
     final theme = Theme.of(context);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: theme.colorScheme.outline),
-      ),
-      child: InkWell(
-        onTap: () => _showClearDataConfirmation(context),
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.delete_forever, color: theme.colorScheme.error),
-                  const SizedBox(width: 12),
-                  Text(
-                    'Clear all data',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      letterSpacing: 0,
-                      color: theme.colorScheme.error,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.only(left: 36.0),
-                child: Text(
-                  'Delete all avatars, voices, and reset the app to its initial state',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.errorContainer.withOpacity(0.3),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.warning_amber,
-                      size: 16,
-                      color: theme.colorScheme.error,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'This action cannot be undone. All your data will be permanently deleted.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: theme.colorScheme.error,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+    final isMobile = MediaQuery.sizeOf(context).width < 600;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 28),
+        Text(
+          'Clear all data',
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: theme.colorScheme.error,
           ),
         ),
-      ),
+        const SizedBox(height: 8),
+        Text(
+          'This deletes every avatar and clip on this device. It cannot be undone.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextButton(
+          style: TextButton.styleFrom(
+            foregroundColor: theme.colorScheme.error,
+            minimumSize: Size(isMobile ? double.infinity : 0, isMobile ? 48 : 40),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            padding: EdgeInsets.zero,
+            alignment: Alignment.centerLeft,
+          ),
+          onPressed: () => _showClearDataConfirmation(context),
+          child: const Text('Clear all data'),
+        ),
+      ],
     );
   }
 

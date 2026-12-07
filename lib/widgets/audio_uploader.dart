@@ -234,7 +234,7 @@ class _AudioUploaderState extends State<AudioUploader> {
 
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Voice sample has been added successfully'),
+            content: Text('Clip added.'),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -275,30 +275,14 @@ class _AudioUploaderState extends State<AudioUploader> {
     final screenSize = MediaQuery.of(context).size;
     final isMobile = screenSize.width < 600;
 
-    return Container(
-      padding: EdgeInsets.all(isMobile ? 12 : 16),
-      margin: EdgeInsets.symmetric(vertical: isMobile ? 8 : 16),
-      width: double.infinity,
-      constraints: BoxConstraints(minHeight: isMobile ? 150 : 200),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        border: Border.all(color: theme.colorScheme.outline),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'Add voice',
-            style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 0),
-          ),
-          SizedBox(height: isMobile ? 12 : 16),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
           TextField(
             controller: _nameController,
             decoration: InputDecoration(
-              labelText: 'Voice name',
-              hintText: 'e.g., Happy greeting, Introduction, etc.',
+              labelText: 'Name',
               // Add error border when name is empty but file is selected
               errorBorder:
                   _selectedFile != null && _nameController.text.trim().isEmpty
@@ -310,7 +294,7 @@ class _AudioUploaderState extends State<AudioUploader> {
               // Show helper text when name is empty but file is selected
               helperText:
                   _selectedFile != null && _nameController.text.trim().isEmpty
-                      ? 'Please enter a name for this voice'
+                      ? 'Enter a name.'
                       : null,
               helperStyle:
                   _selectedFile != null && _nameController.text.trim().isEmpty
@@ -365,7 +349,7 @@ class _AudioUploaderState extends State<AudioUploader> {
                     ),
                     SizedBox(height: isMobile ? 8 : 10),
                     Text(
-                      'Click to select an audio file',
+                      'Choose an audio file',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
@@ -389,15 +373,9 @@ class _AudioUploaderState extends State<AudioUploader> {
               height: isMobile ? 70 : 80,
               padding: EdgeInsets.all(isMobile ? 8 : 12),
               decoration: BoxDecoration(
-                color:
-                    isDarkMode
-                        ? theme.colorScheme.primary.withOpacity(0.15)
-                        : Colors.blue.withOpacity(0.1),
+                color: theme.colorScheme.surface,
                 borderRadius: BorderRadius.circular(12),
-                border:
-                    isDarkMode
-                        ? Border.all(color: theme.colorScheme.outline)
-                        : null,
+                border: Border.all(color: theme.colorScheme.outline),
               ),
               child: Row(
                 children: [
@@ -444,9 +422,9 @@ class _AudioUploaderState extends State<AudioUploader> {
                     onPressed: _isUploading ? null : _handleCancel,
                     color: theme.colorScheme.onSurfaceVariant,
                     padding: EdgeInsets.zero,
-                    constraints: BoxConstraints(
-                      minWidth: isMobile ? 32 : 48,
-                      minHeight: isMobile ? 32 : 48,
+                    constraints: const BoxConstraints(
+                      minWidth: 44,
+                      minHeight: 44,
                     ),
                   ),
                 ],
@@ -462,105 +440,30 @@ class _AudioUploaderState extends State<AudioUploader> {
               ),
             ),
           ],
-          if (_selectedFile != null) ...[
-            SizedBox(height: isMobile ? 6 : 8),
-            Row(
-              children: [
-                Icon(
-                  Icons.info_outline,
-                  size: isMobile ? 10 : 12,
-                  color: theme.colorScheme.onSurfaceVariant.withOpacity(0.7),
-                ),
-                SizedBox(width: isMobile ? 2 : 4),
-                Expanded(
-                  child: Text(
-                    'Audio will be stored locally on your device.',
-                    style: TextStyle(
-                      fontSize: isMobile ? 10 : 12,
-                      color: theme.colorScheme.onSurfaceVariant.withOpacity(
-                        0.7,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-          SizedBox(height: isMobile ? 12 : 16),
+          SizedBox(height: isMobile ? 16 : 20),
           Row(
-            mainAxisAlignment: MainAxisAlignment.end,
             children: [
               TextButton(
                 onPressed: _isUploading ? null : _handleCancel,
                 style: TextButton.styleFrom(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: isMobile ? 12 : 16,
-                    vertical: isMobile ? 6 : 8,
-                  ),
-                  minimumSize: Size(isMobile ? 60 : 80, isMobile ? 32 : 36),
+                  minimumSize: Size(isMobile ? 44 : 40, isMobile ? 48 : 40),
                 ),
-                child: Text(
-                  'Cancel',
-                  style: TextStyle(
-                    color: theme.colorScheme.primary,
-                    fontSize: isMobile ? 13 : 14,
-                  ),
-                ),
+                child: const Text('Cancel'),
               ),
-              SizedBox(width: isMobile ? 4 : 8),
-              FilledButton(
-                onPressed: _isUploading || !isFormValid ? null : _handleSubmit,
-                style: ButtonStyle(
-                  // Make the button more prominent when it's enabled
-                  backgroundColor: WidgetStateProperty.resolveWith<Color>((
-                    Set<WidgetState> states,
-                  ) {
-                    if (states.contains(WidgetState.disabled)) {
-                      return isDarkMode
-                          ? theme.colorScheme.onSurface.withOpacity(0.12)
-                          : theme.disabledColor;
-                    }
-                    return theme.colorScheme.primary;
-                  }),
-                  foregroundColor: WidgetStateProperty.resolveWith<Color>((
-                    Set<WidgetState> states,
-                  ) {
-                    if (states.contains(WidgetState.disabled)) {
-                      return isDarkMode
-                          ? theme.colorScheme.onSurface.withOpacity(0.38)
-                          : Colors.white70;
-                    }
-                    return theme.colorScheme.onPrimary;
-                  }),
-                  padding: WidgetStateProperty.all<EdgeInsets>(
-                    EdgeInsets.symmetric(
-                      horizontal: isMobile ? 16 : 24,
-                      vertical: isMobile ? 8 : 12,
-                    ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton(
+                  onPressed:
+                      _isUploading || !isFormValid ? null : _handleSubmit,
+                  style: FilledButton.styleFrom(
+                    minimumSize: Size(0, isMobile ? 48 : 44),
                   ),
-                  minimumSize: WidgetStateProperty.all<Size>(
-                    Size(isMobile ? 80 : 100, isMobile ? 32 : 36),
-                  ),
-                  elevation: WidgetStateProperty.all(0),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _isUploading ? 'Adding...' : 'Add voice',
-                      style: TextStyle(fontSize: isMobile ? 13 : 14),
-                    ),
-                    if (isFormValid && !_isUploading) ...[
-                      SizedBox(width: isMobile ? 4 : 8),
-                      Icon(Icons.check_circle, size: isMobile ? 14 : 16),
-                    ],
-                  ],
+                  child: Text(_isUploading ? 'Adding…' : 'Add voice'),
                 ),
               ),
             ],
           ),
         ],
-      ),
     );
   }
 }

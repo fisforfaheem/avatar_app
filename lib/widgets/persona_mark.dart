@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
-import '../config/theme_config.dart';
 import '../services/web_db_service.dart';
 import 'future_asset_builder.dart';
 
@@ -108,11 +107,9 @@ class PersonaMark extends StatelessWidget {
           monogram.isNotEmpty
               ? Text(
                 monogram,
-                style: TextStyle(
-                  fontFamily: AppTheme.fontFamily,
+                style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w600,
                   fontSize: inner * 0.38,
-                  letterSpacing: 0,
                   color: color,
                 ),
               )

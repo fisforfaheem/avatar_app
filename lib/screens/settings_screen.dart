@@ -25,24 +25,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDarkMode = theme.brightness == Brightness.dark;
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 600;
 
     return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
+      backgroundColor: theme.colorScheme.surfaceContainerHighest,
       appBar: AppBar(
         title: Text(
-          'SETTINGS',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.5,
-            fontSize: isMobile ? 16 : 18,
-            color: theme.colorScheme.onSurface,
+          'Settings',
+          style: theme.textTheme.headlineMedium?.copyWith(
+            fontSize: isMobile ? 16 : 17,
+            letterSpacing: 0,
           ),
         ),
-        centerTitle: true,
+        centerTitle: false,
         elevation: 0,
+        scrolledUnderElevation: 0,
         backgroundColor: Colors.transparent,
         foregroundColor: theme.colorScheme.onSurface,
         leading: IconButton(
@@ -124,16 +122,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   // Build section header
   Widget _buildSectionHeader(BuildContext context, String title) {
+    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12.0),
       child: Text(
-        title.toUpperCase(),
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 1.0,
-          color: Theme.of(context).colorScheme.primary,
-        ),
+        title,
+        style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 0),
       ),
     );
   }
@@ -142,16 +136,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildThemeSelector(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
     final theme = Theme.of(context);
-    final isDarkMode = theme.brightness == Brightness.dark;
 
-    return Card(
-      elevation: isDarkMode ? 2 : 1,
-      shape: RoundedRectangleBorder(
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: isDarkMode ? theme.colorScheme.outline : Colors.grey.shade200,
-          width: 1,
-        ),
+        border: Border.all(color: theme.colorScheme.outline),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -168,11 +158,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(width: 12),
                 Text(
-                  'Theme Mode',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface,
+                  'Theme mode',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    letterSpacing: 0,
                   ),
                 ),
                 const Spacer(),
@@ -181,7 +169,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onChanged: (value) {
                     themeProvider.toggleTheme();
                   },
-                  activeColor: theme.colorScheme.primary,
                 ),
               ],
             ),
@@ -192,8 +179,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 themeProvider.themeMode == ThemeMode.dark
                     ? 'Dark mode is enabled'
                     : 'Light mode is enabled',
-                style: TextStyle(
-                  fontSize: 14,
+                style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
@@ -208,16 +194,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildAudioRoutingOptions(BuildContext context) {
     final audioRoutingProvider = Provider.of<AudioRoutingProvider>(context);
     final theme = Theme.of(context);
-    final isDarkMode = theme.brightness == Brightness.dark;
 
-    return Card(
-      elevation: isDarkMode ? 2 : 1,
-      shape: RoundedRectangleBorder(
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: isDarkMode ? theme.colorScheme.outline : Colors.grey.shade200,
-          width: 1,
-        ),
+        border: Border.all(color: theme.colorScheme.outline),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -230,11 +212,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Icon(Icons.call, color: theme.colorScheme.primary),
                 const SizedBox(width: 12),
                 Text(
-                  'Call Center Audio Routing',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface,
+                  'Call center audio routing',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    letterSpacing: 0,
                   ),
                 ),
                 const Spacer(),
@@ -422,7 +402,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildLibraryTransfer(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.colorScheme.outline),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -430,17 +415,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             Text(
               'Backup',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.onSurface,
-              ),
+              style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 0),
             ),
             const SizedBox(height: 8),
             Text(
               'Export writes every avatar, image, and clip into one JSON file. Import replaces the library on this device.',
-              style: TextStyle(
-                fontSize: 14,
+              style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
@@ -550,16 +530,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // Build clear data option
   Widget _buildClearDataOption(BuildContext context) {
     final theme = Theme.of(context);
-    final isDarkMode = theme.brightness == Brightness.dark;
 
-    return Card(
-      elevation: isDarkMode ? 2 : 1,
-      shape: RoundedRectangleBorder(
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: isDarkMode ? theme.colorScheme.outline : Colors.grey.shade200,
-          width: 1,
-        ),
+        border: Border.all(color: theme.colorScheme.outline),
       ),
       child: InkWell(
         onTap: () => _showClearDataConfirmation(context),
@@ -574,10 +550,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Icon(Icons.delete_forever, color: theme.colorScheme.error),
                   const SizedBox(width: 12),
                   Text(
-                    'Clear All Data',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                    'Clear all data',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      letterSpacing: 0,
                       color: theme.colorScheme.error,
                     ),
                   ),

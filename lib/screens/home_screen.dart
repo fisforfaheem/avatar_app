@@ -4,7 +4,6 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
 import 'package:provider/provider.dart';
 
 import '../models/avatar.dart';
@@ -14,8 +13,9 @@ import '../providers/avatar_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/storage_service.dart';
 import '../utils/clip_transport.dart';
+import '../config/theme_config.dart';
 import '../widgets/audio_routing_status.dart';
-import '../widgets/future_asset_builder.dart';
+import '../widgets/persona_mark.dart';
 import '../widgets/reorderable_voice_grid.dart';
 import 'add_avatar_screen.dart';
 import 'settings_screen.dart';
@@ -29,8 +29,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen>
-    with SingleTickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen> {
   // Audio player instance
   final AudioPlayer _audioPlayer = AudioPlayer();
   String? _currentlyPlayingVoiceId;
@@ -39,9 +38,6 @@ class _HomeScreenState extends State<HomeScreen>
 
   // Track which avatars are collapsed
   final Set<String> _collapsedAvatars = {};
-
-  // Animation controller for app entrance animations
-  late AnimationController _appEntranceController;
 
   // Toggle avatar collapsed state
   void _toggleAvatarCollapsed(String avatarId) {
@@ -60,17 +56,6 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void initState() {
     super.initState();
-
-    // Initialize app entrance animation controller
-    _appEntranceController = AnimationController(
-      duration: const Duration(milliseconds: 1200),
-      vsync: this,
-    );
-
-    // Start animations when widget is built
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _appEntranceController.forward();
-    });
 
     // Set up player state listener with error handling
     _setupPlayerStateListener();
@@ -100,9 +85,6 @@ class _HomeScreenState extends State<HomeScreen>
   void dispose() {
     // Cancel subscription first
     _playerStateSubscription?.cancel();
-
-    // Dispose animation controller
-    _appEntranceController.dispose();
 
     // Use try-catch to handle any errors during disposal
     try {
@@ -205,52 +187,13 @@ class _HomeScreenState extends State<HomeScreen>
                         height: 40,
                         child: Row(
                           children: [
-                            avatar.imagePath != null
-                                ? ClipOval(
-                                  child: FutureAssetBuilder(
-                                    assetKey: avatar.imagePath!,
-                                    loader: loadLibraryAsset,
-                                    loadingWidget: Container(
-                                      width: 24,
-                                      height: 24,
-                                      color: avatarColor.withAlpha(51),
-                                      child: const Center(
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2.0,
-                                        ),
-                                      ),
-                                    ),
-                                    errorWidget: Container(
-                                      width: 24,
-                                      height: 24,
-                                      color: Colors.grey.shade300,
-                                      child: Icon(
-                                        Icons.broken_image,
-                                        color: Colors.grey.shade600,
-                                      ),
-                                    ),
-                                    builder: (context, data) {
-                                      if (data == null) {
-                                        return Icon(
-                                          avatar.icon,
-                                          size: 24,
-                                          color: avatarColor,
-                                        );
-                                      }
-                                      return Image.memory(
-                                        data,
-                                        fit: BoxFit.cover,
-                                        width: 24,
-                                        height: 24,
-                                      );
-                                    },
-                                  ),
-                                )
-                                : Icon(
-                                  avatar.icon,
-                                  size: 24,
-                                  color: avatarColor,
-                                ),
+                            PersonaMark(
+                              color: avatarColor,
+                              icon: avatar.icon,
+                              imagePath: avatar.imagePath,
+                              name: avatar.name,
+                              size: 24,
+                            ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
@@ -355,20 +298,17 @@ class _HomeScreenState extends State<HomeScreen>
 
         return AnimatedTheme(
           data: theme,
-          duration: const Duration(milliseconds: 400),
+          duration: AppTheme.motionDuration,
           child: Scaffold(
-            backgroundColor: theme.colorScheme.surface,
-            appBar: AnimatedAppBar(
-              animation: _appEntranceController,
-              title: 'VOICE AVATAR HUB',
+            backgroundColor: theme.colorScheme.surfaceContainerHighest,
+            appBar: HubAppBar(
+              title: 'Voice Avatar Hub',
               isMobile: isMobile,
               actions: appBarActions,
               theme: theme,
             ),
-            body: AnimatedContainer(
-              duration: const Duration(milliseconds: 400),
-              curve: Curves.easeOutCubic,
-              color: theme.colorScheme.surface,
+            body: ColoredBox(
+              color: theme.colorScheme.surfaceContainerHighest,
               child: SafeArea(
                 child: _buildMainContent(
                   context,
@@ -428,374 +368,153 @@ class _HomeScreenState extends State<HomeScreen>
   Widget _buildAllAvatarsView(BuildContext context, List<Avatar> avatars) {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 600;
-    final isTablet = screenWidth >= 600 && screenWidth < 1024;
-    final isDesktop = screenWidth >= 1024;
+    final horizontalPadding = isMobile ? 12.0 : 16.0;
+    final verticalSpacing = isMobile ? 16.0 : 20.0;
 
-    // Calculate optimal spacing based on screen size
-    final horizontalPadding = isMobile ? 12.0 : (isTablet ? 24.0 : 32.0);
-    final verticalSpacing = isMobile ? 16.0 : 24.0;
-
-    return AnimationLimiter(
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-        child: ListView.builder(
-          itemCount: avatars.length,
-          padding: EdgeInsets.symmetric(vertical: verticalSpacing),
-          itemBuilder: (context, index) {
-            // Calculate stagger delay based on index
-            final staggerDuration = Duration(milliseconds: 50 * index);
-            final animationDuration = const Duration(milliseconds: 600);
-
-            return AnimationConfiguration.staggeredList(
-              position: index,
-              duration: animationDuration,
-              delay: staggerDuration,
-              child: SlideAnimation(
-                verticalOffset: 50.0, // Slide up from 50 pixels below
-                curve: Curves.easeOutCubic,
-                child: ScaleAnimation(
-                  scale: 0.8, // Start at 80% scale
-                  curve: Curves.easeOutBack,
-                  child: FadeInAnimation(
-                    curve: Curves.easeOut,
-                    child: Padding(
-                      padding: EdgeInsets.only(bottom: verticalSpacing),
-                      child: _buildAvatarWithVoices(context, avatars[index]),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+      child: ListView.builder(
+        itemCount: avatars.length,
+        padding: EdgeInsets.symmetric(vertical: verticalSpacing),
+        itemBuilder: (context, index) {
+          return Padding(
+            padding: EdgeInsets.only(bottom: verticalSpacing),
+            child: _buildAvatarWithVoices(context, avatars[index]),
+          );
+        },
       ),
     );
   }
 
   // Build an avatar with its voices
   Widget _buildAvatarWithVoices(BuildContext context, Avatar avatar) {
+    final theme = Theme.of(context);
     final Color avatarColor = _getColorFromString(avatar.color);
-    final bool isDarkMode = Theme.of(context).brightness == Brightness.dark;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isMobile = screenWidth < 600;
-    final isTablet = screenWidth >= 600 && screenWidth < 1024;
-    final isDesktop = screenWidth >= 1024;
+    final isMobile = MediaQuery.sizeOf(context).width < 600;
     final bool isCollapsed = _collapsedAvatars.contains(avatar.id);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
-    // Calculate sizes (only 20% smaller than original)
-    final double verticalPadding = isMobile ? 6 : (isTablet ? 8 : 10);
-    final double horizontalPadding = isMobile ? 10 : (isTablet ? 12 : 16);
-    final double iconSize = isMobile ? 32 : (isTablet ? 38 : 46);
-    final double fontSize = isMobile ? 14 : (isTablet ? 16 : 18);
-    final double subFontSize = isMobile ? 11 : 13;
-
-    return Container(
-      margin: EdgeInsets.only(bottom: isMobile ? 8 : 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Modern avatar header with hover effect but no elevation
-          Center(
-            child: SizedBox(
-              width: screenWidth * (isMobile ? 0.98 : (isTablet ? 0.9 : 0.85)),
-              child: StatefulBuilder(
-                builder: (context, setState) {
-                  bool isHovering = false;
-
-                  return MouseRegion(
-                    onEnter: (_) => setState(() => isHovering = true),
-                    onExit: (_) => setState(() => isHovering = false),
-                    cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      onTap: () => _toggleAvatarCollapsed(avatar.id),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 250),
-                        padding: EdgeInsets.all(isMobile ? 6 : 8),
-                        decoration: BoxDecoration(
-                          color:
-                              isDarkMode
-                                  ? Theme.of(context)
-                                      .colorScheme
-                                      .surfaceContainerHighest
-                                      .withAlpha(isHovering ? 128 : 192)
-                                  : avatarColor.withAlpha(isHovering ? 19 : 30),
-                          border: Border.all(
-                            color:
-                                isDarkMode
-                                    ? isHovering
-                                        ? Theme.of(
-                                          context,
-                                        ).colorScheme.primary.withAlpha(80)
-                                        : Theme.of(context).colorScheme.outline
-                                    : avatarColor.withAlpha(
-                                      isHovering ? 76 : 51,
-                                    ),
-                            width: isHovering ? 1.5 : 1.0,
-                          ),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.start,
-                          children: [
-                            // Avatar icon with subtle animation
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 250),
-                              curve: Curves.easeOutCubic,
-                              padding: EdgeInsets.all(isMobile ? 6 : 8),
-                              decoration: BoxDecoration(
-                                color: avatarColor.withAlpha(
-                                  isDarkMode
-                                      ? (isHovering ? 48 : 38)
-                                      : (isHovering ? 38 : 30),
-                                ),
-                                shape: BoxShape.circle,
-                              ),
-                              child:
-                                  avatar.imagePath != null
-                                      ? ClipOval(
-                                        child: FutureAssetBuilder(
-                                          assetKey: avatar.imagePath!,
-                                          loader: loadLibraryAsset,
-                                          loadingWidget: Container(
-                                            width: iconSize,
-                                            height: iconSize,
-                                            color: avatarColor.withAlpha(20),
-                                            child: const Center(
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2.0,
-                                              ),
-                                            ),
-                                          ),
-                                          errorWidget: Container(
-                                            width: iconSize,
-                                            height: iconSize,
-                                            color: Colors.grey.shade300,
-                                            child: Icon(
-                                              Icons.broken_image,
-                                              color: Colors.grey.shade600,
-                                            ),
-                                          ),
-                                          builder: (context, data) {
-                                            if (data == null) {
-                                              return Icon(
-                                                avatar.icon,
-                                                size: iconSize,
-                                                color: avatarColor,
-                                              );
-                                            }
-                                            return Image.memory(
-                                              data,
-                                              fit: BoxFit.cover,
-                                              width: iconSize,
-                                              height: iconSize,
-                                            );
-                                          },
-                                        ),
-                                      )
-                                      : Icon(
-                                        avatar.icon,
-                                        size: iconSize,
-                                        color: avatarColor,
-                                      ),
-                            ),
-                            SizedBox(width: isMobile ? 8 : 10),
-
-                            // Avatar name and voice count
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                AnimatedDefaultTextStyle(
-                                  duration: const Duration(milliseconds: 200),
-                                  style: TextStyle(
-                                    fontSize: fontSize,
-                                    fontWeight:
-                                        isHovering
-                                            ? FontWeight.w700
-                                            : FontWeight.w600,
-                                    letterSpacing: 0.5,
-                                    color:
-                                        Theme.of(context).colorScheme.onSurface,
-                                  ),
-                                  child: Text(avatar.name.toUpperCase()),
-                                ),
-                                SizedBox(height: 2),
-                                AnimatedDefaultTextStyle(
-                                  duration: const Duration(milliseconds: 200),
-                                  style: TextStyle(
-                                    fontSize: subFontSize,
-                                    fontWeight:
-                                        isHovering
-                                            ? FontWeight.w500
-                                            : FontWeight.w400,
-                                    color:
-                                        Theme.of(
-                                          context,
-                                        ).colorScheme.onSurfaceVariant,
-                                  ),
-                                  child: Text('${avatar.voices.length} voices'),
-                                ),
-                              ],
-                            ),
-
-                            Spacer(),
-
-                            // Collapse indicator with rotation animation
-                            AnimatedRotation(
-                              turns: isCollapsed ? -0.25 : 0.25, // -90° or 90°
-                              duration: const Duration(milliseconds: 300),
-                              curve: Curves.easeOutCubic,
-                              child: Container(
-                                padding: EdgeInsets.all(4),
-                                child: Icon(
-                                  Icons.chevron_right,
-                                  size: isMobile ? 22 : 26,
-                                  color:
-                                      isHovering
-                                          ? avatarColor
-                                          : Theme.of(context)
-                                              .colorScheme
-                                              .onSurface
-                                              .withAlpha(128),
-                                ),
-                              ),
-                            ),
-
-                            SizedBox(width: isMobile ? 6 : 8),
-
-                            // Add voice button with modern styling
-                            Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(8),
-                                onTap:
-                                    () => Navigator.pushNamed(
-                                      context,
-                                      '/avatar/${avatar.id}',
-                                    ),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 200),
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: isMobile ? 6 : 10,
-                                    vertical: isMobile ? 4 : 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: avatarColor.withAlpha(
-                                      isDarkMode ? 30 : 20,
-                                    ),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.add,
-                                        size: isMobile ? 22 : 26,
-                                        color: avatarColor,
-                                      ),
-                                      if (!isMobile) ...[
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          'ADD VOICE',
-                                          style: TextStyle(
-                                            fontSize: subFontSize,
-                                            fontWeight: FontWeight.w600,
-                                            color: avatarColor,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-
-                            SizedBox(width: isMobile ? 2 : 4),
-
-                            // Edit avatar button with modern styling
-                            Material(
-                              color: Colors.transparent,
-                              borderRadius: BorderRadius.circular(20),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(20),
-                                onTap:
-                                    () => Navigator.pushNamed(
-                                      context,
-                                      '/edit-avatar/${avatar.id}',
-                                    ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(8.0),
-                                  child: Icon(
-                                    Icons.edit_outlined,
-                                    size: isMobile ? 22 : 26,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurface.withAlpha(128),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: theme.colorScheme.outline),
             ),
           ),
-
-          // Voice list or empty message with animated expanding/collapsing
-          AnimatedCrossFade(
-            firstChild:
-                avatar.voices.isEmpty
-                    ? Padding(
-                      padding: const EdgeInsets.only(top: 12, bottom: 4),
-                      child: Center(
-                        child: Text(
-                          'No voices yet. Add one with the button above.',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurface.withAlpha(128),
-                            fontStyle: FontStyle.italic,
-                          ),
+          child: Row(
+            children: [
+              Container(
+                width: 3,
+                height: 40,
+                margin: const EdgeInsets.only(right: 12),
+                decoration: BoxDecoration(
+                  color: avatarColor,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              GestureDetector(
+                onTap: () => _toggleAvatarCollapsed(avatar.id),
+                child: PersonaMark(
+                  color: avatarColor,
+                  icon: avatar.icon,
+                  imagePath: avatar.imagePath,
+                  name: avatar.name,
+                  size: 40,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => _toggleAvatarCollapsed(avatar.id),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        avatar.name,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontSize: isMobile ? 15 : 17,
+                          letterSpacing: 0,
                         ),
                       ),
-                    )
-                    : Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Center(
-                        child: SizedBox(
-                          width:
-                              screenWidth *
-                              (isMobile ? 0.98 : (isTablet ? 0.9 : 0.85)),
-                          child: AnimationLimiter(
-                            child: ReorderableVoiceGrid(
-                              voices: avatar.voices,
-                              avatarId: avatar.id,
-                              avatarColor: avatarColor,
-                              onVoiceTap: _playOrPauseVoice,
-                              currentlyPlayingVoiceId: _currentlyPlayingVoiceId,
-                            ),
-                          ),
-                        ),
+                      Text(
+                        '${avatar.voices.length} ${avatar.voices.length == 1 ? 'clip' : 'clips'}',
+                        style: theme.textTheme.labelMedium,
                       ),
+                    ],
+                  ),
+                ),
+              ),
+              AnimatedRotation(
+                turns: isCollapsed ? -0.25 : 0.25,
+                duration:
+                    reduceMotion ? Duration.zero : AppTheme.motionDuration,
+                curve: AppTheme.motionCurve,
+                child: IconButton(
+                  tooltip: isCollapsed ? 'Expand' : 'Collapse',
+                  onPressed: () => _toggleAvatarCollapsed(avatar.id),
+                  icon: Icon(
+                    Icons.chevron_right,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed:
+                    () => Navigator.pushNamed(context, '/avatar/${avatar.id}'),
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(isMobile ? 'Add' : 'Add voice'),
+                style: TextButton.styleFrom(foregroundColor: avatarColor),
+              ),
+              IconButton(
+                tooltip: 'Edit avatar',
+                onPressed:
+                    () => Navigator.pushNamed(
+                      context,
+                      '/edit-avatar/${avatar.id}',
                     ),
-            secondChild: const SizedBox.shrink(),
-            crossFadeState:
-                isCollapsed
-                    ? CrossFadeState.showSecond
-                    : CrossFadeState.showFirst,
-            duration: const Duration(milliseconds: 400),
-            reverseDuration: const Duration(milliseconds: 300),
-            sizeCurve: Curves.easeOutCubic,
-            firstCurve: Curves.easeOutCubic,
-            secondCurve: Curves.easeInCubic,
+                icon: Icon(
+                  Icons.edit_outlined,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+        AnimatedCrossFade(
+          firstChild:
+              avatar.voices.isEmpty
+                  ? Padding(
+                    padding: const EdgeInsets.only(top: 12, bottom: 4),
+                    child: Text(
+                      'No clips yet. Add one with the button above.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  )
+                  : Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: ReorderableVoiceGrid(
+                      voices: avatar.voices,
+                      avatarId: avatar.id,
+                      avatarColor: avatarColor,
+                      onVoiceTap: _playOrPauseVoice,
+                      currentlyPlayingVoiceId: _currentlyPlayingVoiceId,
+                    ),
+                  ),
+          secondChild: const SizedBox.shrink(),
+          crossFadeState:
+              isCollapsed
+                  ? CrossFadeState.showSecond
+                  : CrossFadeState.showFirst,
+          duration:
+              reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 220),
+          sizeCurve: AppTheme.motionCurve,
+        ),
+      ],
     );
   }
 
@@ -885,125 +604,48 @@ class _HomeScreenState extends State<HomeScreen>
   // Build empty state
   Widget _buildEmptyState() {
     final theme = Theme.of(context);
-    final primaryColor = theme.colorScheme.primary;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isDesktop = screenWidth >= 1024;
 
     return Center(
-      child: AnimationLimiter(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
-          children: AnimationConfiguration.toStaggeredList(
-            duration: const Duration(milliseconds: 800),
-            childAnimationBuilder:
-                (widget) => SlideAnimation(
-                  verticalOffset: 50.0,
-                  curve: Curves.easeOutQuint,
-                  child: FadeInAnimation(curve: Curves.easeOut, child: widget),
-                ),
-            children: [
-              // Animated pulsing avatar icon
-              TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0.95, end: 1.05),
-                duration: const Duration(milliseconds: 2000),
-                curve: Curves.easeInOutSine,
-                builder: (context, value, child) {
-                  return Transform.scale(scale: value, child: child);
-                },
-                child: Container(
-                  padding: const EdgeInsets.all(30),
-                  decoration: BoxDecoration(
-                    color: primaryColor.withAlpha(15),
-                    borderRadius: BorderRadius.circular(100),
-                    boxShadow: [
-                      BoxShadow(
-                        color: primaryColor.withAlpha(32),
-                        blurRadius: 20,
-                        spreadRadius: 2,
-                      ),
-                    ],
-                  ),
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween<double>(begin: 0, end: 1),
-                    duration: const Duration(milliseconds: 1500),
-                    curve: Curves.elasticOut,
-                    builder: (context, value, child) {
-                      return Transform.scale(scale: value, child: child);
-                    },
-                    child: Icon(
-                      Icons.record_voice_over_rounded,
-                      size: 80,
-                      color: primaryColor,
-                    ),
-                  ),
+          children: [
+            Container(
+              width: 96,
+              height: 96,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: theme.colorScheme.surface,
+                border: Border.all(color: theme.colorScheme.outline),
+              ),
+              child: Text(
+                'VA',
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontSize: 28,
+                  color: theme.colorScheme.primary,
+                  letterSpacing: 0,
                 ),
               ),
-              const SizedBox(height: 40),
-              // Text elements with staggered animations
-              AnimatedShimmer(
-                child: Text(
-                  'NO AVATARS YET',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.2,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
+            ),
+            const SizedBox(height: 28),
+            Text(
+              'A board of clips for each person you play.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.displaySmall?.copyWith(
+                fontSize: 22,
+                fontWeight: FontWeight.w400,
+                letterSpacing: 0,
               ),
-              const SizedBox(height: 20),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 40),
-                child: Text(
-                  'Create your first avatar to start building your voice collection',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                    color: theme.colorScheme.onSurface.withAlpha(128),
-                    height: 1.4,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 48),
-              // Animated button
-              TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0.0, end: 1.0),
-                duration: const Duration(milliseconds: 800),
-                curve: Curves.easeOutBack,
-                builder: (context, value, child) {
-                  return Transform.scale(scale: value, child: child);
-                },
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: ElevatedButton.icon(
-                    onPressed: () => _showAddAvatarDialog(context),
-                    icon: const Icon(Icons.add, size: 20),
-                    label: const Text(
-                      'CREATE AVATAR',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primaryColor,
-                      foregroundColor: theme.colorScheme.onPrimary,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 32,
-                        vertical: 18,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      elevation: 8,
-                      shadowColor: primaryColor.withAlpha(128),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 32),
+            FilledButton.icon(
+              onPressed: () => _showAddAvatarDialog(context),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Create avatar'),
+            ),
+          ],
         ),
       ),
     );
@@ -1457,126 +1099,73 @@ class _HomeScreenState extends State<HomeScreen>
 
   // Build loading state
   Widget _buildLoadingState() {
-    return AnimationLimiter(
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: AnimationConfiguration.toStaggeredList(
-            duration: const Duration(milliseconds: 600),
-            childAnimationBuilder:
-                (widget) => SlideAnimation(
-                  verticalOffset: 50.0,
-                  curve: Curves.easeOutCubic,
-                  child: ScaleAnimation(
-                    scale: 0.8,
-                    curve: Curves.easeOutBack,
-                    child: FadeInAnimation(
-                      curve: Curves.easeOut,
-                      child: widget,
-                    ),
-                  ),
-                ),
-            children: [
-              CircularProgressIndicator(
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'LOADING YOUR AVATARS',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.5,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Please wait while we load your voice collection',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: Theme.of(context).colorScheme.onSurface.withAlpha(128),
-                ),
-              ),
-            ],
+    final theme = Theme.of(context);
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          CircularProgressIndicator(color: theme.colorScheme.primary),
+          const SizedBox(height: 24),
+          Text(
+            'Loading your avatars',
+            style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 0),
           ),
-        ),
+          const SizedBox(height: 8),
+          Text(
+            'Please wait while we load your voice collection',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
       ),
     );
   }
 
   // Build error state
   Widget _buildErrorState(String errorMessage) {
-    return AnimationLimiter(
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: AnimationConfiguration.toStaggeredList(
-            duration: const Duration(milliseconds: 600),
-            childAnimationBuilder:
-                (widget) => SlideAnimation(
-                  verticalOffset: 50.0,
-                  curve: Curves.easeOutCubic,
-                  child: ScaleAnimation(
-                    scale: 0.8,
-                    curve: Curves.easeOutBack,
-                    child: FadeInAnimation(
-                      curve: Curves.easeOut,
-                      child: widget,
-                    ),
-                  ),
-                ),
-            children: [
-              Icon(
-                Icons.error_outline,
-                size: 64,
-                color: Theme.of(context).colorScheme.error,
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'SOMETHING WENT WRONG',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.5,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 32.0),
-                child: Text(
-                  errorMessage,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withAlpha(128),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: () {
-                  final avatarProvider = Provider.of<AvatarProvider>(
-                    context,
-                    listen: false,
-                  );
-                  avatarProvider.reloadAvatars();
-                },
-                icon: const Icon(Icons.refresh),
-                label: const Text('TRY AGAIN'),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 12,
-                  ),
-                ),
-              ),
-            ],
+    final theme = Theme.of(context);
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.error_outline,
+            size: 48,
+            color: theme.colorScheme.error,
           ),
-        ),
+          const SizedBox(height: 24),
+          Text(
+            'Something went wrong',
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: theme.colorScheme.error,
+              letterSpacing: 0,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32.0),
+            child: Text(
+              errorMessage,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            onPressed: () {
+              final avatarProvider = Provider.of<AvatarProvider>(
+                context,
+                listen: false,
+              );
+              avatarProvider.reloadAvatars();
+            },
+            icon: const Icon(Icons.refresh, size: 18),
+            label: const Text('Try again'),
+          ),
+        ],
       ),
     );
   }
@@ -1679,88 +1268,47 @@ class _HomeScreenState extends State<HomeScreen>
             return KeyEventResult.ignored;
           },
           child: SafeArea(
-            child: AnimatedBuilder(
-              animation: _appEntranceController,
-              builder: (context, child) {
-                return FadeTransition(
-                  opacity: Tween<double>(begin: 0.0, end: 1.0).animate(
-                    CurvedAnimation(
-                      parent: _appEntranceController,
-                      curve: Interval(0.3, 1.0, curve: Curves.easeOut),
-                    ),
-                  ),
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0, 0.1),
-                      end: Offset.zero,
-                    ).animate(
-                      CurvedAnimation(
-                        parent: _appEntranceController,
-                        curve: Interval(0.3, 1.0, curve: Curves.easeOutQuint),
-                      ),
-                    ),
-                    child: child,
-                  ),
-                );
-              },
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: isMobile ? 12.0 : 16.0,
-                ),
-                child:
-                    avatarProvider.isLoading
-                        ? _buildLoadingState()
-                        : avatarProvider.errorMessage != null
-                        ? _buildErrorState(avatarProvider.errorMessage!)
-                        : avatarProvider.avatars.isEmpty
-                        ? _buildEmptyState()
-                        : _buildAllAvatarsView(context, avatarProvider.avatars),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: isMobile ? 12.0 : 16.0,
               ),
+              child:
+                  avatarProvider.isLoading
+                      ? _buildLoadingState()
+                      : avatarProvider.errorMessage != null
+                      ? _buildErrorState(avatarProvider.errorMessage!)
+                      : avatarProvider.avatars.isEmpty
+                      ? _buildEmptyState()
+                      : _buildAllAvatarsView(context, avatarProvider.avatars),
             ),
           ),
         ),
 
-        // Deletion overlay with animation
         if (avatarProvider.isDeletingAvatar)
-          AnimatedOpacity(
-            opacity: avatarProvider.isDeletingAvatar ? 1.0 : 0.0,
-            duration: const Duration(milliseconds: 400),
-            curve: Curves.easeOut,
-            child: Container(
-              color: theme.colorScheme.surface.withAlpha(128),
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: AnimationConfiguration.toStaggeredList(
-                    duration: const Duration(milliseconds: 400),
-                    childAnimationBuilder:
-                        (widget) => SlideAnimation(
-                          verticalOffset: 30.0,
-                          child: FadeInAnimation(child: widget),
-                        ),
-                    children: [
-                      CircularProgressIndicator(
-                        color: theme.colorScheme.primary,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Deleting avatar...',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w300,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Please wait, this may take a moment.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+          ColoredBox(
+            color: theme.colorScheme.surfaceContainerHighest.withAlpha(200),
+            child: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  CircularProgressIndicator(
+                    color: theme.colorScheme.primary,
                   ),
-                ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Deleting avatar...',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      letterSpacing: 0,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Please wait, this may take a moment.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

@@ -62,16 +62,6 @@ class _ShortcutRowState extends State<_ShortcutRow> {
                           : Colors.grey.shade300,
                   width: _isHovering ? 1.5 : 1.0,
                 ),
-                boxShadow:
-                    _isHovering
-                        ? [
-                          BoxShadow(
-                            color: theme.colorScheme.primary.withAlpha(20),
-                            blurRadius: 4,
-                            offset: const Offset(0, 2),
-                          ),
-                        ]
-                        : null,
               ),
               child: Text(
                 widget.shortcut,
@@ -542,17 +532,6 @@ class _AnimatedIconButtonState extends State<_AnimatedIconButton> {
                                   .withAlpha(128)
                               : widget.containerColor,
                       shape: BoxShape.circle,
-                      boxShadow:
-                          _isHovering && !widget.isDisabled
-                              ? [
-                                BoxShadow(
-                                  color: widget.hoverColor.withAlpha(20),
-                                  blurRadius: 4,
-                                  spreadRadius: 1,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ]
-                              : null,
                     ),
                     child: iconWidget,
                   ),
@@ -678,63 +657,15 @@ class _AnimatedPopupMenuButtonState<T>
   }
 }
 
-// Custom shimmer animation for text
-class AnimatedShimmer extends StatefulWidget {
-  final Widget child;
-
-  const AnimatedShimmer({super.key, required this.child});
-
-  @override
-  State<AnimatedShimmer> createState() => _AnimatedShimmerState();
-}
-
-class _AnimatedShimmerState extends State<AnimatedShimmer>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _animation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 2000),
-      vsync: this,
-    )..repeat(reverse: true);
-
-    _animation = Tween<double>(
-      begin: 0.8,
-      end: 1.0,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _animation,
-      builder: (context, child) {
-        return Opacity(opacity: _animation.value, child: widget.child);
-      },
-    );
-  }
-}
-
-// Animated AppBar that slides in from the top with fade effect
-class AnimatedAppBar extends StatelessWidget implements PreferredSizeWidget {
-  final Animation<double> animation;
+// Quiet-desk app bar — left-aligned title, no entrance animation.
+class HubAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String title;
   final bool isMobile;
   final List<Widget> actions;
   final ThemeData theme;
 
-  const AnimatedAppBar({
+  const HubAppBar({
     super.key,
-    required this.animation,
     required this.title,
     required this.isMobile,
     required this.actions,
@@ -743,30 +674,20 @@ class AnimatedAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SlideTransition(
-      position: Tween<Offset>(
-        begin: const Offset(0, -1),
-        end: Offset.zero,
-      ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutQuint)),
-      child: FadeTransition(
-        opacity: animation,
-        child: AppBar(
-          title: Text(
-            title,
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.5,
-              fontSize: isMobile ? 16 : 18,
-              color: theme.colorScheme.onSurface,
-            ),
-          ),
-          centerTitle: true,
-          elevation: 0,
-          backgroundColor: Colors.transparent,
-          foregroundColor: theme.colorScheme.onSurface,
-          actions: actions,
+    return AppBar(
+      title: Text(
+        title,
+        style: theme.textTheme.headlineMedium?.copyWith(
+          fontSize: isMobile ? 16 : 17,
+          letterSpacing: 0,
         ),
       ),
+      centerTitle: false,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      backgroundColor: Colors.transparent,
+      foregroundColor: theme.colorScheme.onSurface,
+      actions: actions,
     );
   }
 

@@ -16,9 +16,8 @@ class ThemeProvider with ChangeNotifier {
   // Like a label for the saved data.
   static const String _themeKey = 'theme_mode';
 
-  // The internal variable holding the current theme mode.
-  // We start with light mode by default, but this gets updated from storage.
-  ThemeMode _themeMode = ThemeMode.light;
+  // Dark is the designed default for new installs. A saved preference wins.
+  ThemeMode _themeMode = ThemeMode.dark;
 
   // Public getter to access the current theme mode from outside the class.
   // Widgets will use this to know which theme to apply.

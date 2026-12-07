@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../config/theme_config.dart';
 import '../providers/avatar_provider.dart';
+import '../widgets/persona_mark.dart';
 
 class AddAvatarScreen extends StatefulWidget {
   const AddAvatarScreen({super.key});
@@ -24,10 +26,10 @@ class _AddAvatarScreenState extends State<AddAvatarScreen> {
   @override
   void initState() {
     super.initState();
-    // Initialize with default values
     final avatarProvider = Provider.of<AvatarProvider>(context, listen: false);
     _selectedIcon = avatarProvider.predefinedIcons.first;
     _selectedColor = avatarProvider.predefinedColors.first;
+    _nameController.addListener(() => setState(() {}));
   }
 
   @override
@@ -36,35 +38,33 @@ class _AddAvatarScreenState extends State<AddAvatarScreen> {
     super.dispose();
   }
 
-  // Helper function to get color from string
   Color _getColorFromString(String colorName) {
     switch (colorName) {
       case 'blue':
-        return const Color(0xFF007AFF); // iOS blue
+        return const Color(0xFF007AFF);
       case 'purple':
-        return const Color(0xFF5856D6); // iOS purple
+        return const Color(0xFF5856D6);
       case 'pink':
-        return const Color(0xFFFF2D55); // iOS pink
+        return const Color(0xFFFF2D55);
       case 'orange':
-        return const Color(0xFFFF9500); // iOS orange
+        return const Color(0xFFFF9500);
       case 'green':
-        return const Color(0xFF34C759); // iOS green
+        return const Color(0xFF34C759);
       case 'teal':
-        return const Color(0xFF5AC8FA); // iOS teal
+        return const Color(0xFF5AC8FA);
       case 'red':
-        return const Color(0xFFFF3B30); // iOS red
+        return const Color(0xFFFF3B30);
       case 'amber':
-        return const Color(0xFFFFCC00); // iOS yellow
+        return const Color(0xFFFFCC00);
       case 'indigo':
-        return const Color(0xFF5E5CE6); // iOS indigo
+        return const Color(0xFF5E5CE6);
       case 'cyan':
-        return const Color(0xFF32ADE6); // iOS cyan
+        return const Color(0xFF32ADE6);
       default:
-        return const Color(0xFF007AFF); // Default to iOS blue
+        return const Color(0xFF007AFF);
     }
   }
 
-  // Pick image from gallery
   Future<void> _pickImage() async {
     setState(() {
       _isImageLoading = true;
@@ -102,7 +102,6 @@ class _AddAvatarScreenState extends State<AddAvatarScreen> {
     }
   }
 
-  // Remove the selected image
   void _removeImage() {
     setState(() {
       _selectedImageBytes = null;
@@ -115,23 +114,14 @@ class _AddAvatarScreenState extends State<AddAvatarScreen> {
     final avatarProvider = Provider.of<AvatarProvider>(context, listen: false);
     final isDesktop = MediaQuery.of(context).size.width > 900;
     final theme = Theme.of(context);
-    final isDarkMode = theme.brightness == Brightness.dark;
+    final personaColor = _getColorFromString(_selectedColor);
 
-    // Function to handle avatar creation
-    void createAvatar() async {
+    void createAvatar() {
       if (_nameController.text.trim().isEmpty) {
-        // Show error message
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Please enter a name for your avatar',
-              style: TextStyle(
-                color: isDarkMode ? theme.colorScheme.onInverseSurface : null,
-              ),
-            ),
+          const SnackBar(
+            content: Text('Please enter a name for your avatar'),
             behavior: SnackBarBehavior.floating,
-            backgroundColor:
-                isDarkMode ? theme.colorScheme.inverseSurface : null,
           ),
         );
         return;
@@ -146,384 +136,183 @@ class _AddAvatarScreenState extends State<AddAvatarScreen> {
       });
     }
 
-    // Function to handle cancellation
     void cancelCreation() {
       Navigator.of(context).pop();
     }
 
-    // Build the form section
-    Widget buildFormSection() {
-      final theme = Theme.of(context);
-      final isDarkMode = theme.brightness == Brightness.dark;
+    Widget sectionLabel(String text) {
+      return Text(
+        text,
+        style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 0),
+      );
+    }
 
+    Widget buildFormSection() {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Image picker section
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            margin: const EdgeInsets.only(bottom: 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Avatar Image (Optional)',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface,
-                  ),
+          sectionLabel('Avatar image (optional)'),
+          const SizedBox(height: 12),
+          Center(
+            child: GestureDetector(
+              onTap: _isImageLoading ? null : _pickImage,
+              child: Container(
+                width: 120,
+                height: 120,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  borderRadius: BorderRadius.circular(AppTheme.padRadius),
+                  border: Border.all(color: theme.colorScheme.outline),
                 ),
-                const SizedBox(height: 16),
-                Center(
-                  child: GestureDetector(
-                    onTap: _isImageLoading ? null : _pickImage,
-                    child: Container(
-                      width: 150,
-                      height: 150,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: _getColorFromString(
-                            _selectedColor,
-                          ).withOpacity(0.5),
-                          width: 2,
-                        ),
-                      ),
-                      child:
-                          _isImageLoading
-                              ? Center(
-                                child: CircularProgressIndicator(
-                                  color: _getColorFromString(_selectedColor),
-                                ),
-                              )
-                              : _selectedImageBytes != null
-                              ? Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(14),
-                                    child: Image.memory(
-                                      _selectedImageBytes!,
-                                      fit: BoxFit.cover,
-                                    ),
-                                  ),
-                                  Positioned(
-                                    top: 5,
-                                    right: 5,
-                                    child: Material(
-                                      color: Colors.black54,
-                                      shape: const CircleBorder(),
-                                      child: InkWell(
-                                        customBorder: const CircleBorder(),
-                                        onTap: _removeImage,
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(4.0),
-                                          child: Icon(
-                                            Icons.close,
-                                            color: Colors.white,
-                                            size: 18,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              )
-                              : Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.add_photo_alternate_outlined,
-                                    size: 40,
-                                    color: _getColorFromString(
-                                      _selectedColor,
-                                    ).withOpacity(0.7),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    'Tap to add image',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
+                child:
+                    _isImageLoading
+                        ? Center(
+                          child: CircularProgressIndicator(
+                            color: theme.colorScheme.primary,
+                          ),
+                        )
+                        : _selectedImageBytes != null
+                        ? Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(
+                                AppTheme.padRadius - 1,
                               ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Name input with animated label
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            margin: const EdgeInsets.only(bottom: 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Avatar Name',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _nameController,
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    hintText: 'Enter a name for your avatar',
-                    labelText: 'Avatar Name',
-                    hintStyle: TextStyle(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    counterStyle: TextStyle(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    filled: true,
-                    fillColor: theme.colorScheme.surfaceContainer,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(
-                        color: theme.colorScheme.primary,
-                        width: 2,
-                      ),
-                    ),
-                  ),
-                  style: TextStyle(
-                    color: theme.colorScheme.onSurface,
-                    fontSize: 16,
-                  ),
-                  onSubmitted: (_) => createAvatar(),
-                ),
-              ],
-            ),
-          ),
-
-          // Icon selection
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            margin: const EdgeInsets.only(bottom: 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Choose an Icon',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _buildIconGrid(avatarProvider.predefinedIcons),
-              ],
-            ),
-          ),
-
-          // Color selection
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            margin: const EdgeInsets.only(bottom: 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Choose a Color',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _buildColorGrid(avatarProvider.predefinedColors),
-              ],
-            ),
-          ),
-
-          // Create button (for mobile)
-          if (!isDesktop)
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: createAvatar,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _getColorFromString(_selectedColor),
-                  foregroundColor: theme.colorScheme.onPrimary,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  elevation: isDarkMode ? 4 : 2,
-                ),
-                child: const Text(
-                  'CREATE AVATAR',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.5,
-                  ),
-                ),
+                              child: Image.memory(
+                                _selectedImageBytes!,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                            Positioned(
+                              top: 4,
+                              right: 4,
+                              child: Material(
+                                color: theme.colorScheme.surface.withAlpha(220),
+                                shape: const CircleBorder(),
+                                child: InkWell(
+                                  customBorder: const CircleBorder(),
+                                  onTap: _removeImage,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(4.0),
+                                    child: Icon(
+                                      Icons.close,
+                                      color: theme.colorScheme.onSurface,
+                                      size: 16,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                        : Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.add_photo_alternate_outlined,
+                              size: 32,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Tap to add image',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
               ),
             ),
+          ),
+          const SizedBox(height: 28),
+          sectionLabel('Avatar name'),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _nameController,
+            autofocus: true,
+            decoration: const InputDecoration(
+              hintText: 'Enter a name for your avatar',
+            ),
+            onSubmitted: (_) => createAvatar(),
+          ),
+          const SizedBox(height: 28),
+          sectionLabel('Choose an icon'),
+          const SizedBox(height: 12),
+          _buildIconRow(avatarProvider.predefinedIcons),
+          const SizedBox(height: 28),
+          sectionLabel('Choose a color'),
+          const SizedBox(height: 12),
+          _buildColorRow(avatarProvider.predefinedColors),
+          if (!isDesktop) ...[
+            const SizedBox(height: 32),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: createAvatar,
+                child: const Text('Create'),
+              ),
+            ),
+          ],
         ],
       );
     }
 
-    // Build the preview section
     Widget buildPreviewSection() {
-      return AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOutBack,
+      final displayName =
+          _nameController.text.trim().isEmpty
+              ? 'Your avatar'
+              : _nameController.text.trim();
+
+      return Container(
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
-          color:
-              isDarkMode
-                  ? theme.colorScheme.surfaceContainerHighest
-                  : theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(
-            color: _getColorFromString(_selectedColor).withOpacity(0.3),
-            width: 2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: _getColorFromString(_selectedColor).withOpacity(0.2),
-              blurRadius: 20,
-              spreadRadius: 0,
-              offset: const Offset(0, 10),
-            ),
-          ],
+          color: theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(AppTheme.padRadius),
+          border: Border.all(color: theme.colorScheme.outline),
         ),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               'Preview',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.onSurface,
-                letterSpacing: 0.5,
-              ),
+              style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 0),
             ),
-            const SizedBox(height: 32),
-            // Avatar preview with animated container
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOutBack,
-              width: 160,
-              height: 160,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: _getColorFromString(_selectedColor),
-                boxShadow: [
-                  BoxShadow(
-                    color: _getColorFromString(_selectedColor).withOpacity(0.4),
-                    blurRadius: 24,
-                    spreadRadius: 4,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child:
-                  _selectedImageBytes != null
-                      ? ClipOval(
-                        child: Image.memory(
-                          _selectedImageBytes!,
-                          fit: BoxFit.cover,
-                          width: 160,
-                          height: 160,
-                        ),
-                      )
-                      : Icon(_selectedIcon, size: 80, color: Colors.white),
-            ),
-            const SizedBox(height: 32),
-            // Avatar name preview
-            AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 200),
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.onSurface,
-                letterSpacing: 0.5,
-              ),
-              child: Text(
-                _nameController.text.isEmpty
-                    ? 'Your Avatar'
-                    : _nameController.text,
-              ),
+            const SizedBox(height: 24),
+            // Same size as home persona mark
+            PersonaMark(
+              color: personaColor,
+              icon: _selectedIcon,
+              imageBytes: _selectedImageBytes,
+              name: displayName,
+              size: 40,
             ),
             const SizedBox(height: 16),
             Text(
-              'This is how your avatar will appear in the app',
+              displayName,
+              style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 0),
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'How this persona appears on the board',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
             ),
             if (isDesktop) ...[
-              const SizedBox(height: 48),
-              // Create button for desktop in preview section
+              const SizedBox(height: 32),
               SizedBox(
                 width: double.infinity,
-                child: ElevatedButton(
+                child: FilledButton(
                   onPressed: createAvatar,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _getColorFromString(_selectedColor),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    elevation: 4,
-                  ),
-                  child: const Text(
-                    'CREATE AVATAR',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.5,
-                      fontSize: 16,
-                    ),
-                  ),
+                  child: const Text('Create'),
                 ),
               ),
-              const SizedBox(height: 16),
-              // Cancel button for desktop
+              const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton(
                   onPressed: cancelCreation,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: theme.colorScheme.onSurface,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    side: BorderSide(
-                      color: theme.colorScheme.outline,
-                      width: 1.5,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: const Text(
-                    'CANCEL',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.5,
-                      fontSize: 16,
-                    ),
-                  ),
+                  child: const Text('Cancel'),
                 ),
               ),
             ],
@@ -537,15 +326,11 @@ class _AddAvatarScreenState extends State<AddAvatarScreen> {
       onKeyEvent:
           isDesktop
               ? (node, event) {
-                // Handle keyboard shortcuts for desktop
-                if (event.runtimeType.toString() == 'KeyDownEvent') {
-                  // Escape key to cancel
+                if (event is KeyDownEvent) {
                   if (event.logicalKey == LogicalKeyboardKey.escape) {
                     cancelCreation();
                     return KeyEventResult.handled;
                   }
-
-                  // Enter key to create
                   if (event.logicalKey == LogicalKeyboardKey.enter &&
                       (HardwareKeyboard.instance.isControlPressed ||
                           HardwareKeyboard.instance.isMetaPressed)) {
@@ -557,40 +342,37 @@ class _AddAvatarScreenState extends State<AddAvatarScreen> {
               }
               : null,
       child: Scaffold(
-        backgroundColor: theme.colorScheme.surface,
+        backgroundColor: theme.colorScheme.surfaceContainerHighest,
         appBar: AppBar(
           title: Text(
-            'Create New Avatar',
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: theme.colorScheme.onSurface,
+            'Create avatar',
+            style: theme.textTheme.headlineMedium?.copyWith(
+              fontSize: 17,
+              letterSpacing: 0,
             ),
           ),
+          centerTitle: false,
           backgroundColor: Colors.transparent,
           elevation: 0,
-          leading: _AnimatedIconButton(
-            icon: Icons.arrow_back,
-            color: theme.colorScheme.onSurface,
-            hoverColor: _getColorFromString(_selectedColor),
-            onPressed: () => Navigator.of(context).pop(),
+          scrolledUnderElevation: 0,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
             tooltip: 'Back',
+            onPressed: cancelCreation,
           ),
           actions: [
             if (!isDesktop)
-              _AnimatedTextButton(
-                text: 'CREATE',
+              TextButton(
                 onPressed: createAvatar,
-                color: _getColorFromString(_selectedColor),
+                child: const Text('Create'),
               ),
           ],
         ),
         body:
             isDesktop
-                // Two-column layout for desktop
                 ? Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Form section (left column)
                     Expanded(
                       flex: 3,
                       child: SingleChildScrollView(
@@ -598,30 +380,27 @@ class _AddAvatarScreenState extends State<AddAvatarScreen> {
                         child: buildFormSection(),
                       ),
                     ),
-                    // Preview section (right column)
                     Expanded(
                       flex: 2,
-                      child: Container(
-                        color:
-                            isDarkMode
-                                ? theme.colorScheme.surfaceContainerLow
-                                : theme.colorScheme.surfaceContainerLowest,
+                      child: Padding(
                         padding: const EdgeInsets.all(32.0),
-                        child: Center(child: buildPreviewSection()),
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: buildPreviewSection(),
+                        ),
                       ),
                     ),
                   ],
                 )
-                // Single column layout for mobile
                 : SingleChildScrollView(
                   padding: const EdgeInsets.all(24.0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       buildFormSection(),
-                      const SizedBox(height: 32),
+                      const SizedBox(height: 28),
                       buildPreviewSection(),
-                      const SizedBox(height: 32),
+                      const SizedBox(height: 24),
                     ],
                   ),
                 ),
@@ -629,365 +408,77 @@ class _AddAvatarScreenState extends State<AddAvatarScreen> {
     );
   }
 
-  Widget _buildIconGrid(List<IconData> icons) {
-    final avatarProvider = Provider.of<AvatarProvider>(context, listen: false);
-    final isDesktop = MediaQuery.of(context).size.width > 900;
+  Widget _buildIconRow(List<IconData> icons) {
     final theme = Theme.of(context);
-    final isDarkMode = theme.brightness == Brightness.dark;
+    final personaColor = _getColorFromString(_selectedColor);
 
-    return Container(
-      height: 200,
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color:
-            isDarkMode
-                ? theme.colorScheme.surfaceContainerHighest
-                : Colors.white,
-        border: Border.all(
-          color: isDarkMode ? theme.colorScheme.outline : Colors.grey.shade200,
-        ),
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color:
-                isDarkMode
-                    ? Colors.black.withOpacity(0.2)
-                    : Colors.black.withOpacity(0.03),
-            blurRadius: 4,
-            spreadRadius: 0,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-      child: GridView.builder(
-        padding: const EdgeInsets.all(16),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: isDesktop ? 8 : 5,
-          mainAxisSpacing: 16,
-          crossAxisSpacing: 16,
-          childAspectRatio: 1.0,
-        ),
-        itemCount: icons.length,
-        itemBuilder: (context, index) {
-          final icon = icons[index];
-          final isSelected = _selectedIcon == icon;
-
-          return Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () {
-                setState(() {
-                  _selectedIcon = icon;
-                });
-              },
-              borderRadius: BorderRadius.circular(8),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(
-                  color:
-                      isSelected
-                          ? theme.colorScheme.primary.withOpacity(0.1)
-                          : isDarkMode
-                          ? theme.colorScheme.surface
-                          : Colors.grey.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color:
-                        isSelected
-                            ? theme.colorScheme.primary
-                            : isDarkMode
-                            ? theme.colorScheme.outline
-                            : Colors.grey.shade300,
-                    width: isSelected ? 2 : 1,
-                  ),
-                ),
-                child: Icon(
-                  icon,
-                  size: 28,
-                  color:
-                      isSelected
-                          ? theme.colorScheme.primary
-                          : isDarkMode
-                          ? theme.colorScheme.onSurface
-                          : Colors.grey.shade700,
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildColorGrid(List<String> colors) {
-    final avatarProvider = Provider.of<AvatarProvider>(context, listen: false);
-    final isDesktop = MediaQuery.of(context).size.width > 900;
-    final theme = Theme.of(context);
-    final isDarkMode = theme.brightness == Brightness.dark;
-
-    return Container(
-      height: isDesktop ? 140 : 90,
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color:
-            isDarkMode
-                ? theme.colorScheme.surfaceContainerHighest
-                : Colors.white,
-        border: Border.all(
-          color: isDarkMode ? theme.colorScheme.outline : Colors.grey.shade200,
-        ),
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color:
-                isDarkMode
-                    ? Colors.black.withOpacity(0.2)
-                    : Colors.black.withOpacity(0.03),
-            blurRadius: 4,
-            spreadRadius: 0,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-      child:
-          isDesktop
-              // Grid layout for desktop
-              ? GridView.builder(
-                padding: const EdgeInsets.all(16),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 10,
-                  mainAxisSpacing: 16,
-                  crossAxisSpacing: 16,
-                  childAspectRatio: 1.0,
-                ),
-                itemCount: colors.length,
-                itemBuilder: (context, index) {
-                  final color = colors[index];
-                  final isSelected = _selectedColor == color;
-
-                  return InkWell(
-                    onTap: () {
-                      setState(() {
-                        _selectedColor = color;
-                      });
-                    },
-                    borderRadius: BorderRadius.circular(30),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      decoration: BoxDecoration(
-                        color: _getColorFromString(color),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: isSelected ? Colors.white : Colors.transparent,
-                          width: 3,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: _getColorFromString(
-                              color,
-                            ).withOpacity(isSelected ? 0.5 : 0.3),
-                            blurRadius: isSelected ? 12 : 4,
-                            spreadRadius: isSelected ? 2 : 0,
-                          ),
-                        ],
-                      ),
-                      child:
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children:
+          icons.map((icon) {
+            final isSelected = _selectedIcon == icon;
+            return SizedBox(
+              width: 36,
+              height: 36,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () => setState(() => _selectedIcon = icon),
+                  customBorder: const CircleBorder(),
+                  child: AnimatedContainer(
+                    duration: AppTheme.motionDuration,
+                    curve: AppTheme.motionCurve,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: isSelected ? personaColor : Colors.transparent,
+                    ),
+                    child: Icon(
+                      icon,
+                      size: 20,
+                      color:
                           isSelected
-                              ? const Icon(
-                                Icons.check,
-                                color: Colors.white,
-                                size: 24,
-                              )
-                              : null,
+                              ? AppTheme.inkOnPersonaFill(_selectedColor)
+                              : theme.colorScheme.onSurface.withAlpha(102),
                     ),
-                  );
-                },
-              )
-              // Horizontal list for mobile
-              : ListView.builder(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.all(16),
-                itemCount: colors.length,
-                itemBuilder: (context, index) {
-                  final color = colors[index];
-                  final isSelected = _selectedColor == color;
-
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 16),
-                    child: InkWell(
-                      onTap: () {
-                        setState(() {
-                          _selectedColor = color;
-                        });
-                      },
-                      borderRadius: BorderRadius.circular(30),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        width: 56,
-                        height: 56,
-                        decoration: BoxDecoration(
-                          color: _getColorFromString(color),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color:
-                                isSelected ? Colors.white : Colors.transparent,
-                            width: 3,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: _getColorFromString(
-                                color,
-                              ).withOpacity(isSelected ? 0.5 : 0.3),
-                              blurRadius: isSelected ? 12 : 4,
-                              spreadRadius: isSelected ? 2 : 0,
-                            ),
-                          ],
-                        ),
-                        child:
-                            isSelected
-                                ? const Icon(
-                                  Icons.check,
-                                  color: Colors.white,
-                                  size: 24,
-                                )
-                                : null,
-                      ),
-                    ),
-                  );
-                },
-              ),
-    );
-  }
-}
-
-// Animated Icon Button for app bar icons
-class _AnimatedIconButton extends StatefulWidget {
-  final IconData icon;
-  final Color color;
-  final Color hoverColor;
-  final VoidCallback onPressed;
-  final String tooltip;
-
-  const _AnimatedIconButton({
-    required this.icon,
-    required this.color,
-    required this.hoverColor,
-    required this.onPressed,
-    required this.tooltip,
-  });
-
-  @override
-  State<_AnimatedIconButton> createState() => _AnimatedIconButtonState();
-}
-
-class _AnimatedIconButtonState extends State<_AnimatedIconButton> {
-  bool _isHovering = false;
-
-  @override
-  Widget build(BuildContext context) {
-    // Only use hover effect on desktop/web platforms
-    final bool isMobile = MediaQuery.of(context).size.width < 600;
-
-    return MouseRegion(
-      onEnter: (_) => isMobile ? null : setState(() => _isHovering = true),
-      onExit: (_) => isMobile ? null : setState(() => _isHovering = false),
-      cursor: SystemMouseCursors.click,
-      child: Tooltip(
-        message: widget.tooltip,
-        child: IconButton(
-          icon: TweenAnimationBuilder<double>(
-            tween: Tween<double>(begin: 0, end: _isHovering ? 1.0 : 0.0),
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutBack,
-            builder: (context, value, child) {
-              return Transform.scale(
-                scale: 1.0 + (value * 0.2),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  decoration: BoxDecoration(
-                    color:
-                        _isHovering
-                            ? widget.hoverColor.withOpacity(0.1)
-                            : Colors.transparent,
-                    shape: BoxShape.circle,
-                  ),
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(
-                    widget.icon,
-                    color: Color.lerp(widget.color, widget.hoverColor, value),
-                    size: 24,
                   ),
                 ),
-              );
-            },
-          ),
-          onPressed: widget.onPressed,
-          splashRadius: 24,
-        ),
-      ),
+              ),
+            );
+          }).toList(),
     );
   }
-}
 
-// Animated Text Button for app bar actions
-class _AnimatedTextButton extends StatefulWidget {
-  final String text;
-  final VoidCallback onPressed;
-  final Color color;
+  Widget _buildColorRow(List<String> colors) {
+    final theme = Theme.of(context);
 
-  const _AnimatedTextButton({
-    required this.text,
-    required this.onPressed,
-    required this.color,
-  });
-
-  @override
-  State<_AnimatedTextButton> createState() => _AnimatedTextButtonState();
-}
-
-class _AnimatedTextButtonState extends State<_AnimatedTextButton> {
-  bool _isHovering = false;
-
-  @override
-  Widget build(BuildContext context) {
-    // Only use hover effect on desktop/web platforms
-    final bool isMobile = MediaQuery.of(context).size.width < 600;
-
-    return MouseRegion(
-      onEnter: (_) => isMobile ? null : setState(() => _isHovering = true),
-      onExit: (_) => isMobile ? null : setState(() => _isHovering = false),
-      cursor: SystemMouseCursors.click,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(begin: 0, end: _isHovering ? 1.0 : 0.0),
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutBack,
-        builder: (context, value, child) {
-          return TextButton(
-            onPressed: widget.onPressed,
-            style: TextButton.styleFrom(
-              foregroundColor: widget.color,
-              backgroundColor: widget.color.withOpacity(value * 0.1),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            child: Transform.scale(
-              scale: 1.0 + (value * 0.05),
-              child: Text(
-                widget.text,
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.5,
-                  color: widget.color,
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children:
+          colors.map((color) {
+            final isSelected = _selectedColor == color;
+            return GestureDetector(
+              onTap: () => setState(() => _selectedColor = color),
+              child: AnimatedContainer(
+                duration: AppTheme.motionDuration,
+                curve: AppTheme.motionCurve,
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: _getColorFromString(color),
+                  shape: BoxShape.circle,
+                  border:
+                      isSelected
+                          ? Border.all(
+                            color: theme.colorScheme.onSurface,
+                            width: 2,
+                          )
+                          : null,
                 ),
               ),
-            ),
-          );
-        },
-      ),
+            );
+          }).toList(),
     );
   }
 }

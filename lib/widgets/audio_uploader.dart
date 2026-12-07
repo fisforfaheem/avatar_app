@@ -281,53 +281,30 @@ class _AudioUploaderState extends State<AudioUploader> {
       width: double.infinity,
       constraints: BoxConstraints(minHeight: isMobile ? 150 : 200),
       decoration: BoxDecoration(
-        color: isDarkMode ? theme.colorScheme.surface : Colors.white,
-        border: Border.all(
-          color: isDarkMode ? theme.colorScheme.outline : Colors.grey.shade200,
-        ),
+        color: theme.colorScheme.surface,
+        border: Border.all(color: theme.colorScheme.outline),
         borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color:
-                isDarkMode
-                    ? Colors.black.withOpacity(0.2)
-                    : Colors.grey.shade200,
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            'Add New Voice',
-            style: TextStyle(
-              fontSize: isMobile ? 16 : 18,
-              fontWeight: FontWeight.w300,
-              color: theme.colorScheme.onSurface,
-            ),
+            'Add voice',
+            style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 0),
           ),
           SizedBox(height: isMobile ? 12 : 16),
           TextField(
             controller: _nameController,
             decoration: InputDecoration(
-              labelText: 'Voice Name',
-              labelStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-              hintText: 'e.g., Happy Greeting, Introduction, etc.',
-              hintStyle: TextStyle(
-                color: theme.colorScheme.onSurfaceVariant.withOpacity(0.7),
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
+              labelText: 'Voice name',
+              hintText: 'e.g., Happy greeting, Introduction, etc.',
               // Add error border when name is empty but file is selected
               errorBorder:
                   _selectedFile != null && _nameController.text.trim().isEmpty
                       ? OutlineInputBorder(
                         borderSide: BorderSide(color: theme.colorScheme.error),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(10),
                       )
                       : null,
               // Show helper text when name is empty but file is selected
@@ -356,82 +333,50 @@ class _AudioUploaderState extends State<AudioUploader> {
           if (_selectedFile == null)
             InkWell(
               onTap: _isUploading ? null : _pickFile,
+              borderRadius: BorderRadius.circular(12),
               child: Container(
                 width: double.infinity,
-                height: isMobile ? 100 : 150,
-                padding: EdgeInsets.all(isMobile ? 16 : 24),
+                padding: EdgeInsets.symmetric(
+                  horizontal: isMobile ? 16 : 24,
+                  vertical: isMobile ? 20 : 28,
+                ),
                 decoration: BoxDecoration(
-                  color:
-                      isDarkMode
-                          ? theme.colorScheme.surfaceContainerHighest
-                              .withOpacity(0.5)
-                          : Colors.white,
+                  color: theme.colorScheme.surface,
                   border: Border.all(
-                    // Highlight border when name is provided but no file
                     color:
                         _nameController.text.trim().isNotEmpty
-                            ? theme.colorScheme.primary.withOpacity(0.5)
-                            : isDarkMode
-                            ? theme.colorScheme.outline
-                            : Colors.grey.shade300,
-                    width: 2,
+                            ? theme.colorScheme.primary.withAlpha(128)
+                            : theme.colorScheme.outline,
+                    width: 1,
                   ),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                foregroundDecoration: ShapeDecoration(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(
-                      // Highlight border when name is provided but no file
-                      color:
-                          _nameController.text.trim().isNotEmpty
-                              ? theme.colorScheme.primary.withOpacity(0.5)
-                              : isDarkMode
-                              ? theme.colorScheme.outline
-                              : Colors.grey.shade300,
-                      width: 2,
-                      strokeAlign: BorderSide.strokeAlignOutside,
-                    ),
-                  ),
-                  shadows: const [BoxShadow(color: Colors.transparent)],
-                ),
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
                       Icons.upload_file,
-                      size: isMobile ? 36 : 48,
-                      // Highlight icon when name is provided but no file
+                      size: isMobile ? 32 : 40,
                       color:
                           _nameController.text.trim().isNotEmpty
-                              ? theme.colorScheme.primary.withOpacity(0.7)
-                              : isDarkMode
-                              ? theme.colorScheme.onSurfaceVariant.withOpacity(
-                                0.5,
-                              )
-                              : Colors.grey[400],
+                              ? theme.colorScheme.primary.withAlpha(178)
+                              : theme.colorScheme.onSurfaceVariant,
                     ),
-                    SizedBox(height: isMobile ? 4 : 8),
+                    SizedBox(height: isMobile ? 8 : 10),
                     Text(
                       'Click to select an audio file',
-                      style: TextStyle(
-                        color:
-                            isDarkMode
-                                ? theme.colorScheme.onSurfaceVariant
-                                : Colors.grey[600],
-                        fontSize: isMobile ? 12 : 14,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    SizedBox(height: isMobile ? 2 : 4),
+                    const SizedBox(height: 4),
                     Text(
                       'MP3, WAV, OGG, MPEG, or M4A (max 5 minutes)',
-                      style: TextStyle(
-                        color:
-                            isDarkMode
-                                ? theme.colorScheme.onSurfaceVariant
-                                    .withOpacity(0.7)
-                                : Colors.grey[400],
-                        fontSize: isMobile ? 10 : 12,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -596,17 +541,13 @@ class _AudioUploaderState extends State<AudioUploader> {
                   minimumSize: WidgetStateProperty.all<Size>(
                     Size(isMobile ? 80 : 100, isMobile ? 32 : 36),
                   ),
-                  elevation: WidgetStateProperty.resolveWith<double>((
-                    Set<WidgetState> states,
-                  ) {
-                    return isDarkMode ? 4.0 : 2.0;
-                  }),
+                  elevation: WidgetStateProperty.all(0),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      _isUploading ? 'Adding...' : 'Add Voice',
+                      _isUploading ? 'Adding...' : 'Add voice',
                       style: TextStyle(fontSize: isMobile ? 13 : 14),
                     ),
                     if (isFormValid && !_isUploading) ...[

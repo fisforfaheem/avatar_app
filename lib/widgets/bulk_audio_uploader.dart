@@ -274,22 +274,17 @@ class _BulkAudioUploaderState extends State<BulkAudioUploader> {
   Widget build(BuildContext context) {
     final Color avatarColor = _getColorFromString(widget.avatarColor);
 
+    final theme = Theme.of(context);
+
     return Container(
       padding: const EdgeInsets.all(16),
       margin: const EdgeInsets.symmetric(vertical: 16),
       width: double.infinity,
       constraints: const BoxConstraints(minHeight: 200),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: Colors.grey.shade200),
+        color: theme.colorScheme.surface,
+        border: Border.all(color: theme.colorScheme.outline),
         borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.grey.shade200,
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -299,17 +294,15 @@ class _BulkAudioUploaderState extends State<BulkAudioUploader> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Bulk Upload Voices',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.black87,
-                ),
+                'Bulk upload voices',
+                style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 0),
               ),
               if (_audioDetails.isNotEmpty)
                 Text(
                   '${_audioDetails.length} files selected',
-                  style: TextStyle(fontSize: 14, color: Colors.black54),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
             ],
           ),
